@@ -44,7 +44,7 @@ export function Composer() {
     const onKey = (e: KeyboardEvent) => {
       const s = getState().settings;
       if (s.shortcutsPaused) return;
-      if (matchShortcut(e, s.shortcuts.open)) { e.preventDefault(); openComposer(!getState().composerOpen); return; }
+      if (matchShortcut(e, s.shortcuts.open)) { if (!isTauri()) { e.preventDefault(); openComposer(!getState().composerOpen); } return; }
       if (!getState().composerOpen) return;
       if (matchShortcut(e, s.shortcuts.close)) { e.preventDefault(); openComposer(false); }
       else if (matchShortcut(e, s.shortcuts.newConversation)) { e.preventDefault(); newConversation(); }
