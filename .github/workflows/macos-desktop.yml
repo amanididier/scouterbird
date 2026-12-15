@@ -27,12 +27,6 @@ jobs:
           targets: aarch64-apple-darwin
       - name: Test authenticated browser native messaging host
         run: cargo test --manifest-path native-host/Cargo.toml
-      - name: Build authenticated browser native messaging host
-        run: cargo build --release --target aarch64-apple-darwin --manifest-path native-host/Cargo.toml
-      - name: Stage native host as a desktop bundle resource
-        run: |
-          mkdir -p src-tauri/resources
-          cp native-host/target/aarch64-apple-darwin/release/scouterbird-native-host src-tauri/resources/scouterbird-native-host
       - name: Install dependencies
         run: bun install
       - name: Test and type-check
