@@ -42,6 +42,11 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const messages = [...(conv?.messages ?? []), ...(live ? [live] : [])];
+
+  function setComposerVisibility(visible: boolean) {
+    openComposer(visible);
+    if (isTauri()) void invoke("set_composer_visible", { visible });
+  }
   const hasResponse = messages.length > 0;
   const expanded = open || text.includes("\n") || text.length > 60 || ctx.length > 0;
 
@@ -50,9 +55,9 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     const onKey = (e: KeyboardEvent) => {
       const s = getState().settings;
       if (s.shortcutsPaused) return;
-      if (!isTauri() && matchShortcut(e, s.shortcuts.open)) { e.preventDefault(); openComposer(!getState().composerOpen); return; }
+      if (!isTauri() && matchShortcut(e, s.shortcuts.open)) { e.preventDefault(); setComposerVisibility(!getState().composerOpen); return; }
       if (!getState().composerOpen) return;
-      if (matchShortcut(e, s.shortcuts.close)) { e.preventDefault(); openComposer(false); }
+      if (matchShortcut(e, s.shortcuts.close)) { e.preventDefault(); setComposerVisibility(false); }
       else if (matchShortcut(e, s.shortcuts.newConversation)) { e.preventDefault(); newConversation(); }
       else if (matchShortcut(e, s.shortcuts.focusInput)) { e.preventDefault(); taRef.current?.focus(); }
       else if (matchShortcut(e, s.shortcuts.copyLatest)) {
@@ -69,7 +74,14 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     if (!isTauri() || new URLSearchParams(window.location.search).get("overlay") !== "1") return;
     let unlisten: (() => void) | undefined;
     let unlistenTabs: (() => void) | undefined;
+    let unlistenVisibility: (() => void) | undefined;
     let cancelled = false;
+    // The composer WebView can be shown by the global shortcut or tray while
+    // React is already mounted. Keep the store and native window in lockstep.
+    openComposer(true);
+    void listen<{ visible: boolean }>("scouterbird://composer-visibility", (event) => {
+      openComposer(Boolean(event.payload.visible));
+    }).then((stop) => { if (cancelled) stop(); else unlistenVisibility = stop; });
     void listen<BrowserContextPayload>("scouterbird://browser-context", (event) => {
       const tabs = event.payload.tabs ?? [];
       if (!tabs.length) return;
@@ -103,7 +115,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
         { id: uid(), label: tabs.length + " open tabs", text: "Live browser tab index (titles and URLs only; page contents have not been read):\n" + summary, kind: "tab-list" },
       ]);
     }).then((stop) => { if (cancelled) stop(); else unlistenTabs = stop; });
-    return () => { cancelled = true; unlisten?.(); unlistenTabs?.(); };
+    return () => { cancelled = true; unlisten?.(); unlistenTabs?.(); unlistenVisibility?.(); };
   }, []);
 
   useEffect(() => { if (open) requestAnimationFrame(() => taRef.current?.focus()); }, [open]);
@@ -259,7 +271,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
                   <button aria-label={collapsed ? "Expand response" : "Collapse response"} className="icon-btn" onClick={() => setCollapsed((c) => !c)}>
                     {collapsed ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                   </button>
-                  <button aria-label="Close composer" className="icon-btn" onClick={() => openComposer(false)}><X className="h-3.5 w-3.5" /></button>
+                  <button aria-label="Close composer" className="icon-btn" onClick={() => setComposerVisibility(false)}><X className="h-3.5 w-3.5" /></button>
                 </span>
               </div>
               {!collapsed && (
@@ -334,7 +346,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
                 rows={1}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                onFocus={() => { if (!open) openComposer(true); }}
+                onFocus={() => { if (!open) setComposerVisibility(true); }}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
                 placeholder="Ask anything..."
                 aria-label="Ask anything"
