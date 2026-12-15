@@ -48,6 +48,13 @@ jobs:
       - name: Build web assets
         run: bun run build
 
+      - name: Verify desktop entrypoint and brand asset
+        shell: pwsh
+        run: |
+          if (-not (Test-Path ".output/public/index.html")) { throw "TanStack Start did not generate .output/public/index.html for the Tauri WebView." }
+          if (-not (Test-Path ".output/public/favicon.svg")) { throw "The ScouterBird favicon.svg was not copied into the desktop frontend." }
+          Write-Host "Static desktop entrypoint and favicon are present."
+
       - name: Build native Windows desktop installer
         run: bun run tauri build --bundles nsis
 
