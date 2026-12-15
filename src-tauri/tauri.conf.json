@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ScouterBird",
+  "identifier": "app.scouterbird.desktop",
+  "version": "0.1.0",
+  "build": { "frontendDist": "https://id-preview--4726f3a5-fdb6-40f4-9301-32b839fc7fe4.lovable.app" },
+  "app": {
+    "windows": [
+      { "label": "main", "title": "ScouterBird", "width": 960, "height": 680, "visible": true },
+      { "label": "composer", "title": "ScouterBird Composer", "url": "/?overlay=1", "width": 680, "height": 560,
+        "decorations": false, "transparent": true, "alwaysOnTop": true, "skipTaskbar": true, "visible": false, "resizable": false }
+    ],
+    "security": { "csp": "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com" }
+  },
+  "bundle": { "active": true, "targets": ["nsis", "dmg"], "shortDescription": "ScouterBird — universal AI composer" }
+}

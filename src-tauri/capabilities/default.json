@@ -1,0 +1,2 @@
+{ "identifier": "default", "windows": ["main", "composer"],
+  "permissions": ["core:default", "global-shortcut:default", "clipboard-manager:allow-read-text", "clipboard-manager:allow-write-text", "autostart:default"] }

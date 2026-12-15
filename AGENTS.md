@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## ScouterBird rules
+- Brand: name is always "ScouterBird"; logo is the single-parrot `LogoMark` (currentColor) in src/components/brand/Logo.tsx — reuse it, never a generic AI icon.
+- Palette: black/white tokens dominate; light blue only via accent/link/ring tokens. No gradients.
+- Local-first: settings and conversations live in localStorage via src/lib/store.ts (spec requires no account).
+- AI calls go through src/routes/api/chat.ts (Lovable AI Gateway, streamed plain text); demo provider in src/lib/demo.ts must stay labelled as simulated.
+- src-tauri/ is an unverified desktop scaffold; it loads the web build and adds global shortcut, tray and overlay window.
