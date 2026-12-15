@@ -96,7 +96,7 @@ impl BrowserBridgeState {
         let attempts = command.get("attempts").and_then(|v| v.as_u64()).unwrap_or(0) + 1;
         if let Some(object) = command.as_object_mut() {
             object.insert("attempts".into(), serde_json::json!(attempts));
-            object.insert("leaseUntil".into(), serde_json::json!(now_ms + 20_000));
+            object.insert("leaseUntil".into(), serde_json::json!(now_ms + 45_000));
             object.insert("leaseOwner".into(), serde_json::json!(client_id));
         }
         self.persist(&data)?;
@@ -133,6 +133,10 @@ impl BrowserBridgeState {
             let now = Instant::now();
             if now >= deadline {
                 data.commands.retain(|command| command.get("id").and_then(|v| v.as_str()) != Some(id));
+                if !data.completed_commands.iter().any(|completed| completed == id) {
+                    data.completed_commands.push_back(id.to_string());
+                    while data.completed_commands.len() > 2_000 { data.completed_commands.pop_front(); }
+                }
                 self.persist(&data)?;
                 return Err("The browser companion did not respond. Make sure Chrome or Edge is open and the ScouterBird extension is enabled.".into());
             }
@@ -141,6 +145,10 @@ impl BrowserBridgeState {
             data = next;
             if wait.timed_out() && !data.results.contains_key(id) {
                 data.commands.retain(|command| command.get("id").and_then(|v| v.as_str()) != Some(id));
+                if !data.completed_commands.iter().any(|completed| completed == id) {
+                    data.completed_commands.push_back(id.to_string());
+                    while data.completed_commands.len() > 2_000 { data.completed_commands.pop_front(); }
+                }
                 self.persist(&data)?;
                 return Err("The browser companion did not respond. Make sure Chrome or Edge is open and the ScouterBird extension is enabled.".into());
             }
@@ -468,8 +476,8 @@ mod browser_bridge_tests {
         drop(first);
 
         let restarted = BrowserBridgeState::new(path.clone()).unwrap();
-        assert!(restarted.lease_next("worker-b", 20_099).unwrap().is_none());
-        let retried = restarted.lease_next("worker-b", 20_100).unwrap().unwrap();
+        assert!(restarted.lease_next("worker-b", 45_099).unwrap().is_none());
+        let retried = restarted.lease_next("worker-b", 45_100).unwrap().unwrap();
         assert_eq!(retried["attempt"], 2);
         let _ = std::fs::remove_file(path);
     }
