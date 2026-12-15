@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { z } from "zod";
+import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { LogoMark } from "@/components/brand/Logo";
@@ -63,7 +64,7 @@ function Row({ title, sub, children }: { title: string; sub?: string; children: 
 }
 function Toggle({ k, title, sub }: { k: keyof Settings; title: string; sub?: string }) {
   const v = useStore((s) => s.settings[k]);
-  return <Row title={title} {...(sub ? { sub } : {})}><Switch aria-label={title} checked={!!v} onCheckedChange={(c) => updateSettings({ [k]: c } as Partial<Settings>)} /></Row>;
+  return <Row title={title} {...(sub ? { sub } : {})}><Switch aria-label={title} checked={!!v} onCheckedChange={(checked) => { updateSettings({ [k]: checked } as Partial<Settings>); if (k === "launchAtStartup" && isTauri()) void invoke("set_autostart", { enabled: checked }).catch((error) => { updateSettings({ launchAtStartup: !checked }); toast.error(String(error)); }); }} /></Row>;
 }
 function Seg<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
