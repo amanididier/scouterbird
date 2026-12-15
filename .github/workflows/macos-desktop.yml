@@ -29,6 +29,17 @@ jobs:
         run: cargo test --manifest-path native-host/Cargo.toml
       - name: Install dependencies
         run: bun install
+      - name: Generate Tauri and extension icons
+        run: |
+          bun run tauri icon public/favicon.svg
+          mkdir -p extension/icons
+          for size in 16 32 48 128; do sips -z "$size" "$size" src-tauri/icons/128x128.png --out "extension/icons/$size.png" >/dev/null; done
+      - name: Install Chromium integration test runner
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install chromium
+      - name: Run real Chromium extension integration tests
+        run: node scripts/browser-extension.e2e.mjs
       - name: Test and type-check
         run: |
           bun run test
