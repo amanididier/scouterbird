@@ -5,6 +5,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use std::{io::Read, thread};
 use tauri::Emitter;
 use tiny_http::{Header, Method, Response, Server, StatusCode};
+use keyring::Entry;
 
 fn respond(request: tiny_http::Request, status: u16, body: &str, origin: &str) {
     let mut response = Response::from_string(body).with_status_code(StatusCode(status));
@@ -90,8 +91,38 @@ fn toggle_composer(app: &tauri::AppHandle) {
     if win.is_visible().unwrap_or(false) { let _ = win.hide(); } else { show_composer(app); }
 }
 
+#[tauri::command]
+fn get_gemini_api_key() -> Result<Option<String>, String> {
+    let entry = Entry::new("app.scouterbird.desktop", "gemini-api-key").map_err(|e| e.to_string())?;
+    match entry.get_password() {
+        Ok(value) => Ok(Some(value)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[tauri::command]
+fn set_gemini_api_key(api_key: String) -> Result<(), String> {
+    let value = api_key.trim();
+    if value.is_empty() || value.len() > 512 {
+        return Err("Enter a valid Gemini API key.".to_string());
+    }
+    let entry = Entry::new("app.scouterbird.desktop", "gemini-api-key").map_err(|e| e.to_string())?;
+    entry.set_password(value).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn delete_gemini_api_key() -> Result<(), String> {
+    let entry = Entry::new("app.scouterbird.desktop", "gemini-api-key").map_err(|e| e.to_string())?;
+    match entry.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
 fn main() {
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![get_gemini_api_key, set_gemini_api_key, delete_gemini_api_key])
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_global_shortcut::Builder::new()
