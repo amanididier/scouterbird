@@ -1,44 +1,13 @@
-const $ = (id) => document.getElementById(id);
-let tabs = [];
-async function loadTabs() {
-  tabs = (await chrome.tabs.query({})).filter(t => t.id && /^https?:/.test(t.url || ""));
-  const active = tabs.find(t => t.active);
-  $("tabs").innerHTML = tabs.map(t => `<label class="tab"><input type="checkbox" data-tab="${t.id}" ${t.active ? "checked" : ""}><span title="${escapeHtml(t.title || t.url)}">${escapeHtml(t.title || t.url)}</span></label>`).join("") || '<p class="muted">No readable web tabs found.</p>';
-  $("connection").textContent = "Desktop bridge";
-}
-function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
-async function scan(tabIds) {
-  const goal = $("goal").value.trim();
-  if (!goal) { $("message").textContent = "Add a reading goal so ScouterBird knows what to look for."; $("goal").focus(); return; }
-  $("message").textContent = "Reading selected tabs and marking relevant passages…";
-  let completed = 0, failures = 0;
-  const collected = [];
-  for (const tabId of tabIds) {
-    const tab = tabs.find(t => t.id === tabId);
-    if (!tab) continue;
-    try {
-      const origin = new URL(tab.url).origin + "/*";
-      const granted = await chrome.permissions.contains({origins:[origin]}) || await chrome.permissions.request({origins:[origin]});
-      if (!granted) { failures++; continue; }
-      await chrome.scripting.executeScript({target:{tabId},files:["content.js"]});
-      const result = await chrome.tabs.sendMessage(tabId,{type:"SCOUTER_SCAN",goal});
-      if (result?.context) {
-        collected.push(result.context);
-        completed++;
-      } else failures++;
-    } catch (e) { failures++; }
-  }
-  if (collected.length) {
-    try {
-      const port = chrome.runtime.connectNative("app.scouterbird.bridge");
-      port.postMessage({type:"browser-context",payload:{goal,tabs:collected,source:"scouterbird-extension",createdAt:new Date().toISOString()}});
-      port.onMessage.addListener(() => {});
-      port.onDisconnect.addListener(() => {});
-    } catch (e) { /* A missing native host is reported below. */ }
-  }
-  $("message").textContent = completed ? `Scanned ${completed} tab(s). ${failures ? failures+" tab(s) could not be read. " : ""}Relevant passages are marked on each page. Open ScouterBird to ask questions about them.` : "No tabs could be scanned. Check site permissions and the tab URL.";
-}
-$("scan-current").addEventListener("click",async()=>{const active=tabs.find(t=>t.active);if(active)await scan([active.id]);});
-$("scan-selected").addEventListener("click",async()=>{const ids=[...document.querySelectorAll("[data-tab]:checked")].map(x=>Number(x.dataset.tab));await scan(ids);});
-$("select-all").addEventListener("click",()=>{document.querySelectorAll("[data-tab]").forEach(x=>x.checked=true);});
-loadTabs();
+const $=id=>document.getElementById(id);let tabs=[];let latestText="";
+function escapeHtml(value){return String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);}
+async function refreshTabs(){const result=await chrome.runtime.sendMessage({type:"SB_GET_TABS"});tabs=result?.tabs||[];$("tab-count").textContent=String(tabs.length);$("tabs").innerHTML=tabs.map(tab=>'<label class="tab"><input type="checkbox" data-tab="'+tab.id+'" '+(tab.active?"checked":"")+'><span title="'+escapeHtml(tab.title)+'">'+escapeHtml(tab.title||tab.url)+'</span><small>'+escapeHtml(new URL(tab.url).hostname)+'</small></label>').join("")||'<p class="muted">No regular web tabs are open. Browser internal pages cannot be read.</p>';const granted=await chrome.permissions.contains({origins:["<all_urls>"]});$("connection").textContent=granted?"All sites enabled":"Tab list active";$("connection").className="status "+(granted?"connected":"");}
+function setMessage(message,kind=""){$("message").textContent=message;$("message").className="message "+kind;}
+async function grantAllSites(){const granted=await chrome.permissions.request({origins:["<all_urls>"]});if(granted){setMessage("Access enabled. ScouterBird can now read web pages when you ask it to scan.","success");await refreshTabs();}else setMessage("Permission was not granted. You can still enable access for individual websites in Chrome site permissions.","error");}
+async function scan(ids){const goal=$("goal").value.trim();if(!goal){setMessage("Tell ScouterBird what to look for first.","error");$("goal").focus();return;}const selected=tabs.filter(tab=>ids.includes(tab.id));if(!selected.length){setMessage("There are no readable web tabs selected.","error");return;}$("scan-current").disabled=$("scan-selected").disabled=$("scan-all").disabled=true;setMessage("Reading "+selected.length+" tab(s) for this question…");try{const result=await chrome.runtime.sendMessage({type:"SB_SCAN_TABS",tabIds:ids,goal});if(result?.error)throw new Error(result.error);const captured=result.captured||[],skipped=result.skipped||[];latestText=(result.payload?.tabs||[]).map(tab=>"SOURCE: "+tab.title+"\nURL: "+tab.url+"\n\n"+(tab.text||tab.pageText||"")).join("\n\n--- NEXT TAB ---\n\n");$("copy-context").hidden=!latestText;const bridge=result.bridge;if(captured.length&&bridge?.connected)setMessage("Read "+captured.length+" tab(s) and delivered their context to ScouterBird. "+(skipped.length?skipped.length+" tab(s) were skipped.":""),"success");else if(captured.length)setMessage("Read "+captured.length+" tab(s) and saved context locally. The desktop bridge is not installed yet, so AI has not received it. "+(skipped.length?skipped.length+" tab(s) skipped.":""),"error");else setMessage("No page content was captured. Grant access to the sites you want ScouterBird to read. "+skipped.length+" tab(s) skipped.","error");}catch(error){setMessage(error instanceof Error?error.message:String(error),"error");}finally{$("scan-current").disabled=$("scan-selected").disabled=$("scan-all").disabled=false;}}
+$("scan-current").addEventListener("click",async()=>{const active=tabs.find(tab=>tab.active);if(!active)return;const origin=new URL(active.url).origin+"/*";const has=await chrome.permissions.contains({origins:[origin]});if(!has){const granted=await chrome.permissions.request({origins:[origin]});if(!granted){setMessage("Allow ScouterBird to read this website before scanning.","error");return;}}await scan([active.id]);});
+$("scan-selected").addEventListener("click",()=>{const ids=[...document.querySelectorAll("[data-tab]:checked")].map(input=>Number(input.dataset.tab));void scan(ids);});
+$("scan-all").addEventListener("click",()=>void scan(tabs.map(tab=>tab.id)));
+$("grant-all").addEventListener("click",()=>void grantAllSites());
+$("select-all").addEventListener("click",()=>{const inputs=[...document.querySelectorAll("[data-tab]")],select=inputs.some(input=>!input.checked);inputs.forEach(input=>{input.checked=select;});});
+$("copy-context").addEventListener("click",async()=>{await navigator.clipboard.writeText(latestText);setMessage("Captured tab context copied. Paste it into the ScouterBird composer.","success");});
+refreshTabs().catch(error=>setMessage(String(error),"error"));
