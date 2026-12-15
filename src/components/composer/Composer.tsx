@@ -228,7 +228,7 @@ export function Composer() {
               <div className="flex items-center justify-between border-b border-border px-4 py-2 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-2"><LogoMark className="h-4 w-4 text-foreground" />{conv?.title ?? "New conversation"}</span>
                 <span className="flex items-center gap-1">
-                  <button aria-label="New conversation" className="icon-btn" onClick={() => newConversation()}><Plus className="h-3.5 w-3.5" /></button>
+                  <button aria-label="New conversation" className="icon-btn" onClick={() => { newConversation(); setCtx([]); }}><Plus className="h-3.5 w-3.5" /></button>
                   <button aria-label={collapsed ? "Expand response" : "Collapse response"} className="icon-btn" onClick={() => setCollapsed((c) => !c)}>
                     {collapsed ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                   </button>
