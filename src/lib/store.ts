@@ -27,8 +27,8 @@ export type Settings = {
 
 export const DEFAULT_SETTINGS: Settings = {
   onboarded: false,
-  provider: "lovable",
-  model: "openai/gpt-6-astra",
+  provider: "gemini",
+  model: "gemini-2.5-flash",
   streaming: true,
   theme: "system",
   composerWidth: 520,
