@@ -9,6 +9,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { isTauri } from "@tauri-apps/api/core";
 import { Clock, LayoutGrid, Settings as SettingsIcon } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import { Composer } from "@/components/composer/Composer";
@@ -153,7 +154,7 @@ function RootComponent() {
           <Outlet />
         </main>
       </div>
-      <Composer />
+      {!isTauri() && <Composer />}
       <Toaster position="top-center" />
     </QueryClientProvider>
   );
