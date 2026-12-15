@@ -201,6 +201,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![set_gemini_api_key, get_gemini_api_key, delete_gemini_api_key, lovable_chat, set_composer_visible, configure_global_shortcut, resize_composer, set_autostart, insert_text])
         .setup(|app| {
             app.global_shortcut().register("Ctrl+Space".parse::<Shortcut>()?)?;
+            if let Some(main_window) = app.get_webview_window("main") {
+                main_window.show()?;
+                main_window.set_focus()?;
+            }
             if let Ok(token) = ensure_bridge_token() { start_browser_bridge(app.handle().clone(), token); }
             let open = MenuItem::with_id(app, "open", "Open composer", true, None::<&str>)?;
             let settings = MenuItem::with_id(app, "settings", "Open settings", true, None::<&str>)?;
