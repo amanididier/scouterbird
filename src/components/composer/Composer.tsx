@@ -11,8 +11,9 @@ import { cn } from "@/lib/utils";
 import { getState, matchShortcut, openComposer, newConversation, uid, useStore, writeMessages, type Message } from "@/lib/store";
 import { streamDemo } from "@/lib/demo";
 
-type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" | "browser" };
+type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" | "browser" | "tab-list" };
 type BrowserContextPayload = { goal?: string; tabs?: { title?: string; url?: string; text?: string; pageText?: string }[]; createdAt?: string };
+type BrowserTabIndexPayload = { tabs?: { title?: string; url?: string; active?: boolean; pinned?: boolean; windowId?: number }[]; updatedAt?: string };
 const MAX_FILE = 200_000;
 
 async function* streamLovable(messages: Message[], context: string, signal: AbortSignal) {
@@ -78,6 +79,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   useEffect(() => {
     if (!isTauri() || new URLSearchParams(window.location.search).get("overlay") !== "1") return;
     let unlisten: (() => void) | undefined;
+    let unlistenTabs: (() => void) | undefined;
     let cancelled = false;
     void listen<BrowserContextPayload>("scouterbird://browser-context", (event) => {
       const tabs = event.payload.tabs ?? [];
@@ -98,7 +100,19 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
       openComposer(true);
       toast.success(tabs.length + " browser tab" + (tabs.length === 1 ? "" : "s") + " added to your next question");
     }).then((stop) => { if (cancelled) stop(); else unlisten = stop; });
-    return () => { cancelled = true; unlisten?.(); };
+    void listen<BrowserTabIndexPayload>("scouterbird://browser-tabs", (event) => {
+      const tabs = event.payload.tabs ?? [];
+      if (!tabs.length) return;
+      const summary = tabs.map((tab, index) =>
+        (index + 1) + ". " + (tab.active ? "[ACTIVE] " : "") + (tab.title || "Untitled tab") +
+        "\\n" + (tab.url || "")
+      ).join("\\n");
+      setCtx((current) => [
+        ...current.filter((item) => item.kind !== "tab-list"),
+        { id: uid(), label: tabs.length + " open tabs", text: "Live browser tab index (titles and URLs only; page contents have not been read):\\n" + summary, kind: "tab-list" },
+      ]);
+    }).then((stop) => { if (cancelled) stop(); else unlistenTabs = stop; });
+    return () => { cancelled = true; unlisten?.(); unlistenTabs?.(); };
   }, []);
 
   useEffect(() => { if (open) requestAnimationFrame(() => taRef.current?.focus()); }, [open]);
@@ -113,7 +127,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   async function run(history: Message[]) {
     const s = getState().settings;
     const isDemo = s.provider === "demo";
-    const orderedContext = [...ctx].sort((a, b) => (a.kind === "browser" ? 0 : a.kind === "selection" ? 1 : 2) - (b.kind === "browser" ? 0 : b.kind === "selection" ? 1 : 2));
+    const orderedContext = [...ctx].sort((a, b) => (a.kind === "browser" ? 0 : a.kind === "tab-list" ? 1 : a.kind === "selection" ? 2 : 3) - (b.kind === "browser" ? 0 : b.kind === "tab-list" ? 1 : b.kind === "selection" ? 2 : 3));
     let contextRemaining = 56000;
     const context = orderedContext.map((item) => {
       if (contextRemaining <= 0) return "";
@@ -252,7 +266,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
               <div className="flex flex-wrap gap-1.5 px-3 pt-3">
                 {ctx.map((c) => (
                   <span key={c.id} className="inline-flex max-w-[220px] items-center gap-1.5 rounded-lg border border-accent-line bg-accent px-2 py-1 text-xs text-accent-foreground" title={c.text.slice(0, 400)}>
-                    {c.kind === "file" ? <FileText className="h-3 w-3 shrink-0" /> : c.kind === "browser" ? <Globe className="h-3 w-3 shrink-0" /> : <ClipboardPaste className="h-3 w-3 shrink-0" />}
+                    {c.kind === "file" ? <FileText className="h-3 w-3 shrink-0" /> : c.kind === "browser" || c.kind === "tab-list" ? <Globe className="h-3 w-3 shrink-0" /> : <ClipboardPaste className="h-3 w-3 shrink-0" />}
                     <span className="truncate">{c.label}</span>
                     <button aria-label={`Remove ${c.label}`} onClick={() => setCtx((x) => x.filter((y) => y.id !== c.id))}><X className="h-3 w-3" /></button>
                   </span>
