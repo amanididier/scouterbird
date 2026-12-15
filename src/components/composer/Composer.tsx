@@ -275,7 +275,6 @@ export function Composer() {
                   ) : (
                     <button aria-label="Send" className="send-btn" disabled={!text.trim()} onClick={send}><ArrowUp className="h-[18px] w-[18px]" /></button>
                   )}
-                </div>
               </div>
             </div>
           </motion.div>
