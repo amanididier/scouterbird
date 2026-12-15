@@ -15,7 +15,7 @@ import { streamAI } from "@/lib/ai";
 type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" | "browser" | "tab-list" | "browser-tab" };
 type BrowserContextPayload = { goal?: string; tabs?: { title?: string; url?: string; text?: string; pageText?: string }[]; createdAt?: string };
 type BrowserTabItem = { id: number; title?: string; url?: string; active?: boolean; pinned?: boolean; windowId?: number };
-type BrowserTabIndexPayload = { tabs?: BrowserTabItem[]; updatedAt?: string };
+type BrowserTabIndexPayload = { tabs?: BrowserTabItem[]; clientId?: string; updatedAt?: string };
 const MAX_FILE = 200_000;
 
 
@@ -34,6 +34,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   const [collapsed, setCollapsed] = useState(false);
   const [browserMenuOpen, setBrowserMenuOpen] = useState(false);
   const [browserTabs, setBrowserTabs] = useState<BrowserTabItem[]>([]);
+  const [browserClientId, setBrowserClientId] = useState<string | null>(null);
   const [live, setLive] = useState<Message | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -91,6 +92,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     void listen<BrowserTabIndexPayload>("scouterbird://browser-tabs", (event) => {
       const tabs = event.payload.tabs ?? [];
       setBrowserTabs(tabs);
+      setBrowserClientId(event.payload.clientId ?? null);
       if (!tabs.length) return;
       const summary = tabs.map((tab, index) =>
         (index + 1) + ". " + (tab.active ? "[ACTIVE] " : "") + (tab.title || "Untitled tab") +
@@ -206,9 +208,10 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
 
   async function requestBrowserAction(action: string, tabId?: number) {
     if (!isTauri()) { toast.error("Browser controls are available in the ScouterBird desktop app."); return; }
+    if (!browserClientId) { toast.error("Waiting for Chrome or Edge to synchronize its open tabs."); return; }
     setBrowserMenuOpen(false);
     try {
-      const result = await invoke<{ tab?: BrowserTabItem; context?: { title?: string; url?: string; text?: string }; error?: string; permissionRequired?: string }>("request_browser_action", { action, tabId });
+      const result = await invoke<{ tab?: BrowserTabItem; context?: { title?: string; url?: string; text?: string }; error?: string; permissionRequired?: string }>("request_browser_action", { action, tabId, clientId: browserClientId });
       if (result.error) {
         if (result.permissionRequired) toast.error("Allow ScouterBird to access this site in your browser extension settings, then try again.");
         else toast.error(result.error);

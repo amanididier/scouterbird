@@ -191,7 +191,7 @@ async function syncOpenTabs(forcePublish=false){
   const previous=await chrome.storage.local.get(TAB_KEY);
   if(forcePublish||JSON.stringify(previous[TAB_KEY]||[])!==JSON.stringify(snapshot)){
     await chrome.storage.local.set({[TAB_KEY]:snapshot});
-    await enqueue({kind:"tabs",data:{tabs:snapshot,updatedAt:new Date().toISOString()}});
+    await enqueue({kind:"tabs",data:{tabs:snapshot,clientId:commandClientId,updatedAt:new Date().toISOString()}});
   }
   return snapshot;
 }

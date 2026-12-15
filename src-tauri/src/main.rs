@@ -87,7 +87,10 @@ impl BrowserBridgeState {
 
     fn lease_next(&self, client_id: &str, now_ms: u64) -> Result<Option<serde_json::Value>, String> {
         let mut data = self.data.lock().map_err(|_| "Browser command queue is unavailable")?;
-        let Some(command) = data.commands.iter_mut().find(|command| command.get("leaseUntil").and_then(|v| v.as_u64()).unwrap_or(0) <= now_ms) else {
+        let Some(command) = data.commands.iter_mut().find(|command| {
+            let target_matches = command.get("targetClientId").and_then(|v| v.as_str()).map(|target| target == client_id).unwrap_or(true);
+            target_matches && command.get("leaseUntil").and_then(|v| v.as_u64()).unwrap_or(0) <= now_ms
+        }) else {
             return Ok(None);
         };
         let id = command.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
@@ -383,14 +386,16 @@ fn request_browser_action(
     state: tauri::State<'_, BrowserBridgeState>,
     action: String,
     tab_id: Option<i64>,
+    client_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let allowed = ["get_active_tab", "get_selected_tab", "capture_active_tab", "capture_selected_tab"];
     if !allowed.contains(&action.as_str()) { return Err("Unsupported browser action.".into()); }
     let needs_selected = action.ends_with("selected_tab");
     if needs_selected && tab_id.is_none() { return Err("Choose a browser tab first.".into()); }
     if !needs_selected && tab_id.is_some() { return Err("An active-tab request must not include a tab ID.".into()); }
+    let client_id = client_id.filter(|value| !value.is_empty() && value.len() <= 100).ok_or("Wait for Chrome or Edge to synchronize its open tabs, then try again.")?;
     let id = uuid::Uuid::new_v4().to_string();
-    state.enqueue(serde_json::json!({"id":id,"action":action,"tabId":tab_id,"createdAt":now_millis(),"attempts":0,"leaseUntil":0}))?;
+    state.enqueue(serde_json::json!({"id":id,"action":action,"tabId":tab_id,"targetClientId":client_id,"createdAt":now_millis(),"attempts":0,"leaseUntil":0}))?;
     state.wait_for_result(&id, Duration::from_secs(35))
 }
 
