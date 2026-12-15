@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, Link, createRootRouteWithContext, useRouter, useRouterState, HeadContent, Scripts, type ErrorComponentProps } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { FileText, History as HistoryIcon, Search, Settings as SettingsIcon, UserRound } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import { Composer } from "@/components/composer/Composer";
 import { Wordmark } from "@/components/brand/Logo";
-import { useStore } from "@/lib/store";
+import { getState, useStore } from "@/lib/store";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -78,6 +79,13 @@ function RootComponent() {
 function ThemeSync() {
   const theme = useStore((s) => s.settings.theme);
   useEffect(() => {
+    if (isTauri()) {
+      const settings = getState().settings;
+      void invoke("configure_global_shortcut", {
+        shortcut: settings.shortcuts.open,
+        paused: settings.shortcutsPaused,
+      }).catch((error) => console.error("Could not restore ScouterBird's global shortcut:", error));
+    }
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && mq.matches));
     apply(); mq.addEventListener("change", apply); return () => mq.removeEventListener("change", apply);
