@@ -23,7 +23,7 @@ Browser-internal pages such as `chrome://`, browser settings, and some protected
 
 ## Local desktop bridge
 
-The Tauri app listens only on `127.0.0.1:17381` for requests originating from a Chrome extension. The bridge accepts a browser-context payload and emits it to the desktop composer. It does not expose a public network listener.
+The Tauri app listens only on `127.0.0.1:17381` for requests originating from a Chrome extension. The bridge accepts a browser-context payload and emits it to the desktop composer. It does not expose a public network listener. The extension has a narrowly scoped host permission for this loopback endpoint; page-reading permissions remain optional.
 
 ## Privacy
 
