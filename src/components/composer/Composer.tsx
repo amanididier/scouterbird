@@ -92,7 +92,7 @@ export function Composer() {
       .catch((error) => toast.error(String(error)));
   }, [settings.shortcuts.open, settings.shortcutsPaused]);
   useEffect(() => {
-    if (!isTauri() || new URLSearchParams(window.location.search).get("overlay") !== "1") return;
+    if (!isTauri() || window.location.pathname !== "/overlay") return;
     const previousBody = document.body.style.backgroundColor;
     const previousRoot = document.documentElement.style.backgroundColor;
     document.body.style.backgroundColor = "transparent";
