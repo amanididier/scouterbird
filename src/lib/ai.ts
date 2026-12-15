@@ -3,21 +3,32 @@ import { listen } from "@tauri-apps/api/event";
 import type { Message, ProviderId } from "@/lib/store";
 
 type StreamPayload = { requestId: string; chunk?: string; done?: boolean; error?: string };
-type ChatInput = { messages: Message[]; context: string; provider: ProviderId; model: string; signal: AbortSignal };
+type ChatInput = { messages: Message[]; context: string; provider: ProviderId; model: string; signal: AbortSignal; webSearch?: boolean };
 
 class AsyncTextQueue {
   private values: string[] = [];
-  private waiters: ((value: IteratorResult<string>) => void)[] = [];
+  private waiters: { resolve: (value: IteratorResult<string>) => void; reject: (error: Error) => void }[] = [];
   private ended = false;
   private failure: Error | null = null;
-  push(value: string) { const waiter = this.waiters.shift(); if (waiter) waiter({ value, done: false }); else this.values.push(value); }
-  close() { this.ended = true; while (this.waiters.length) this.waiters.shift()!({ value: "", done: true }); }
-  fail(error: Error) { this.failure = error; this.close(); }
+  push(value: string) {
+    const waiter = this.waiters.shift();
+    if (waiter) waiter.resolve({ value, done: false });
+    else this.values.push(value);
+  }
+  close() {
+    this.ended = true;
+    while (this.waiters.length) this.waiters.shift()!.resolve({ value: "", done: true });
+  }
+  fail(error: Error) {
+    this.failure = error;
+    this.ended = true;
+    while (this.waiters.length) this.waiters.shift()!.reject(error);
+  }
   async next(): Promise<IteratorResult<string>> {
     if (this.values.length) return { value: this.values.shift()!, done: false };
     if (this.failure) throw this.failure;
     if (this.ended) return { value: "", done: true };
-    return new Promise((resolve) => this.waiters.push(resolve));
+    return new Promise((resolve, reject) => this.waiters.push({ resolve, reject }));
   }
   [Symbol.asyncIterator]() { return { next: () => this.next() }; }
 }
@@ -79,14 +90,15 @@ async function* streamGemini(input: ChatInput): AsyncGenerator<string> {
   const key = await invoke<string | null>("get_gemini_api_key");
   if (!key) throw new Error("Add your Gemini API key in Settings → AI provider first.");
   const model = input.model || "gemini-2.5-flash";
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`, {
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-goog-api-key": key },
     signal: input.signal,
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: "You are ScouterBird, a thoughtful universal AI companion and reading assistant. Help users understand books, documents and webpages faster. Ground claims in the supplied source context, distinguish source facts from your own explanation, and use concise structured Markdown." }] },
+      systemInstruction: { parts: [{ text: "You are ScouterBird, a thoughtful universal AI companion and reading assistant. Help users understand books, documents and webpages faster. Ground claims in the supplied source context, distinguish source facts from your own explanation, and use concise structured Markdown." + (input.context ? "\n\nUser-provided context and browser reading material:\n" + input.context : "") }] },
       contents: input.messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
-      ...(input.context ? { generationConfig: { temperature: 0.35 }, tools: [], safetySettings: [], cachedContent: undefined } : {}),
+      ...(input.webSearch ? { tools: [{ google_search: {} }] } : {}),
+      generationConfig: { temperature: 0.35 },
     }),
   });
   if (!response.ok || !response.body) {

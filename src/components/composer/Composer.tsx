@@ -2,32 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUp, ChevronDown, ChevronUp, ClipboardPaste, Copy, FileText, Mic, Paperclip, Plus, RotateCcw, Square, TextCursorInput, X } from "lucide-react";
+import { ArrowUp, Chrome, ChevronDown, ChevronUp, ClipboardPaste, Copy, FileText, RotateCcw, Square, TextCursorInput, X } from "lucide-react";
 import { toast } from "sonner";
-import { LogoMark } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
-import { getState, matchShortcut, openComposer, newConversation, uid, useStore, writeMessages, type Message } from "@/lib/store";
+import { getState, matchShortcut, openComposer, newConversation, setState, uid, useStore, writeMessages, type Message } from "@/lib/store";
 import { streamDemo } from "@/lib/demo";
+import { streamAI, isTauri } from "@/lib/ai";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
-type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" };
-const MAX_FILE = 200_000;
-
-async function* streamLovable(messages: Message[], context: string, signal: AbortSignal) {
-  const res = await fetch("/api/chat", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ messages: messages.map(({ role, content }) => ({ role, content })), ...(context ? { context } : {}) }),
-    signal,
-  });
-  if (!res.ok || !res.body) throw new Error((await res.text().catch(() => "")) || "Network error. Check your connection.");
-  const reader = res.body.getReader();
-  const dec = new TextDecoder();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    yield dec.decode(value, { stream: true });
-  }
-}
+type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" | "page" };
 
 export function Composer() {
   const open = useStore((s) => s.composerOpen);
@@ -41,25 +25,27 @@ export function Composer() {
   const [ctx, setCtx] = useState<Ctx[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [webSearch, setWebSearch] = useState(false);
   const [live, setLive] = useState<Message | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
 
   const messages = [...(conv?.messages ?? []), ...(live ? [live] : [])];
-  const hasResponse = messages.length > 0;
-  const expanded = text.includes("\n") || text.length > 60 || ctx.length > 0;
+  const hasResponse = messages.some((message) => message.role === "assistant" && message.content.trim().length > 0);
+  useEffect(() => { setCtx([]); }, [activeId]);
 
   // Global keyboard handling (in the desktop app the open shortcut is registered system-wide by Tauri).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = getState().settings;
       if (s.shortcutsPaused) return;
-      if (matchShortcut(e, s.shortcuts.open)) { e.preventDefault(); openComposer(!getState().composerOpen); return; }
+      if (matchShortcut(e, s.shortcuts.open)) { if (!isTauri()) { e.preventDefault(); openComposer(!getState().composerOpen); } return; }
       if (!getState().composerOpen) return;
       if (matchShortcut(e, s.shortcuts.close)) { e.preventDefault(); openComposer(false); }
-      else if (matchShortcut(e, s.shortcuts.newConversation)) { e.preventDefault(); newConversation(); }
+      else if (matchShortcut(e, s.shortcuts.newConversation)) { e.preventDefault(); newConversation(); setCtx([]); }
       else if (matchShortcut(e, s.shortcuts.focusInput)) { e.preventDefault(); taRef.current?.focus(); }
       else if (matchShortcut(e, s.shortcuts.copyLatest)) {
         e.preventDefault();
@@ -71,6 +57,59 @@ export function Composer() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlistenState: (() => void) | undefined;
+    let unlistenContext: (() => void) | undefined;
+    void listen<boolean>("scouterbird://composer-state", (event) => setState((state) => ({ ...state, composerOpen: event.payload }))).then((fn) => { unlistenState = fn; });
+    void listen<{ goal?: string; tabs?: { title?: string; url?: string; text?: string; pageText?: string }[] }>("scouterbird://browser-context", (event) => {
+      const payload = event.payload;
+      const pages = (payload.tabs ?? []).map((tab) => ({
+        id: uid(),
+        label: `${tab.title || "Browser page"} · ${tab.url || "Open tab"}`,
+        kind: "page" as const,
+        text: [
+          `Page: ${tab.title || "Untitled"}`,
+          `URL: ${tab.url || ""}`,
+          payload.goal ? `Reading goal: ${payload.goal}` : "",
+          tab.text ? `Relevant marked passages:\n${tab.text}` : "",
+          tab.pageText ? `Page text:\n${tab.pageText}` : "",
+        ].filter(Boolean).join("\n\n"),
+      }));
+      if (pages.length) {
+        setCtx((current) => [...current, ...pages]);
+        openComposer(true);
+        toast.success(`Added reading context from ${pages.length} browser tab(s)`);
+      }
+    }).then((fn) => { unlistenContext = fn; });
+    return () => { unlistenState?.(); unlistenContext?.(); };
+  }, []);
+  useEffect(() => {
+    if (!isTauri()) return;
+    void invoke("configure_global_shortcut", { shortcut: settings.shortcuts.open, paused: settings.shortcutsPaused })
+      .catch((error) => toast.error(String(error)));
+  }, [settings.shortcuts.open, settings.shortcutsPaused]);
+  useEffect(() => {
+    if (!isTauri() || new URLSearchParams(window.location.search).get("window") !== "overlay") return;
+    const previousBody = document.body.style.backgroundColor;
+    const previousRoot = document.documentElement.style.backgroundColor;
+    document.body.style.backgroundColor = "transparent";
+    document.documentElement.style.backgroundColor = "transparent";
+    return () => { document.body.style.backgroundColor = previousBody; document.documentElement.style.backgroundColor = previousRoot; };
+  }, []);
+  useEffect(() => {
+    if (!isTauri() || !open) return;
+    const element = overlayRef.current;
+    if (!element) return;
+    const resize = () => {
+      const rect = element.getBoundingClientRect();
+      void invoke("resize_composer", { width: Math.ceil(rect.width) + 48, height: Math.ceil(rect.height) + 24 }).catch(() => undefined);
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(element);
+    resize();
+    return () => observer.disconnect();
+  }, [open, settings.composerWidth]);
   useEffect(() => { if (open) requestAnimationFrame(() => taRef.current?.focus()); }, [open]);
   useEffect(() => {
     const ta = taRef.current;
@@ -80,10 +119,10 @@ export function Composer() {
   }, [text, open]);
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight }); }, [live?.content, conv?.messages.length]);
 
-  async function run(history: Message[]) {
+  async function run(history: Message[], useWebSearch = false) {
     const s = getState().settings;
     const isDemo = s.provider === "demo";
-    const context = ctx.map((c) => `[${c.label}]\n${c.text}`).join("\n\n");
+    const context = ctx.map((c) => `[${c.label}]\n${c.text}`).join("\n\n").slice(0, 55_000);
     const ac = new AbortController();
     abortRef.current = ac;
     const draft: Message = { id: uid(), role: "assistant", content: "", ...(isDemo ? { demo: true, model: "Demo provider" } : { model: s.model }) };
@@ -94,7 +133,7 @@ export function Composer() {
     let content = "";
     try {
       const last = history.at(-1)?.content ?? "";
-      const gen = isDemo ? streamDemo(last, ac.signal) : streamLovable(history, context, ac.signal);
+      const gen = isDemo ? streamDemo(last, ac.signal) : streamAI({ messages: history, context, provider: s.provider, model: s.model, signal: ac.signal, webSearch: useWebSearch });
       for await (const chunk of gen) {
         content += chunk;
         if (s.streaming) setLive({ ...draft, content });
@@ -112,7 +151,6 @@ export function Composer() {
     } finally {
       setLive(null);
       setStreaming(false);
-      setCtx([]);
     }
   }
 
@@ -120,7 +158,10 @@ export function Composer() {
     const t = text.trim();
     if (!t || streaming) return;
     setText("");
-    void run([...(conv?.messages ?? []), { id: uid(), role: "user", content: t }]);
+    setExpanded(false);
+    const search = webSearch;
+    setWebSearch(false);
+    void run([...(conv?.messages ?? []), { id: uid(), role: "user", content: t }], search);
   }
 
   function regenerate() {
@@ -129,30 +170,19 @@ export function Composer() {
     if (lastUser >= 0 && !streaming) void run(msgs.slice(0, lastUser + 1));
   }
 
-  async function onFiles(files: FileList | null) {
-    for (const f of Array.from(files ?? [])) {
-      const textual = f.type.startsWith("text/") || /\.(md|txt|csv|json|ts|tsx|js|py|html|css)$/i.test(f.name);
-      if (!textual) { toast.error(`${f.name}: images and PDFs are read by the desktop app; the web preview accepts text files.`); continue; }
-      if (f.size > MAX_FILE) { toast.error(`${f.name} is larger than 200 KB`); continue; }
-      const body = await f.text();
-      setCtx((c) => [...c, { id: uid(), label: f.name, text: body, kind: "file" }]);
-    }
-  }
-
-  async function pasteSelection() {
-    if (!settings.selectedText) { toast.error("Selected-text capture is off in Context permissions."); return; }
-    try {
-      const t = await navigator.clipboard.readText();
-      if (!t.trim()) { toast.message("Clipboard is empty — copy the text you selected first."); return; }
-      setCtx((c) => [...c, { id: uid(), label: "Selected text", text: t.slice(0, 20000), kind: "selection" }]);
-    } catch {
-      toast.error("Clipboard access was not allowed.");
-    }
-  }
-
   async function copy(t: string, msg = "Copied") {
     await navigator.clipboard.writeText(t);
     toast.success(msg);
+  }
+  async function insert(t: string) {
+    if (!isTauri()) { await copy(t, "Copied — paste into your app"); return; }
+    try {
+      await invoke("insert_text", { text: t });
+      toast.success("Inserted into the previous application");
+    } catch (error) {
+      await copy(t, "Copied — paste into your app");
+      toast.error(String(error));
+    }
   }
 
   const align = settings.position === "bottom-left" ? "left-6" : settings.position === "bottom-right" ? "right-6" : "left-1/2 -translate-x-1/2";
@@ -162,6 +192,7 @@ export function Composer() {
     <AnimatePresence>
       {open && (
         <motion.div
+          ref={overlayRef}
           {...anim}
           role="dialog"
           aria-label="ScouterBird composer"
@@ -169,11 +200,11 @@ export function Composer() {
           style={{ width: settings.composerWidth }}
         >
           {hasResponse && (
-            <motion.div layout={!reduce} className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-composer">
+            <motion.div layout={!reduce} className="mx-auto flex w-[min(720px,calc(100vw-3rem))] flex-col overflow-hidden rounded-3xl border border-white/10 bg-card/90 shadow-composer backdrop-blur-2xl">
               <div className="flex items-center justify-between border-b border-border px-4 py-2 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-2"><LogoMark className="h-4 w-4 text-foreground" />{conv?.title ?? "New conversation"}</span>
+                <span className="inline-flex items-center gap-2"><img src="/favicon.svg" alt="" className="h-4 w-4 object-contain" />{conv?.title ?? "New conversation"}</span>
                 <span className="flex items-center gap-1">
-                  <button aria-label="New conversation" className="icon-btn" onClick={() => newConversation()}><Plus className="h-3.5 w-3.5" /></button>
+                  <button aria-label="New conversation" className="icon-btn" onClick={() => { newConversation(); setCtx([]); }}><Plus className="h-3.5 w-3.5" /></button>
                   <button aria-label={collapsed ? "Expand response" : "Collapse response"} className="icon-btn" onClick={() => setCollapsed((c) => !c)}>
                     {collapsed ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                   </button>
@@ -181,7 +212,7 @@ export function Composer() {
                 </span>
               </div>
               {!collapsed && (
-                <div ref={scrollRef} className="max-h-[52vh] space-y-4 overflow-y-auto px-4 py-4">
+                <div ref={scrollRef} className="max-h-[360px] space-y-4 overflow-y-auto px-4 py-4">
                   {messages.map((m, i) => (
                     <div key={m.id} className={m.role === "user" ? "flex justify-end" : ""}>
                       {m.role === "user" ? (
@@ -195,7 +226,7 @@ export function Composer() {
                           {m.content && !(streaming && m === live) && !m.error && (
                             <div className="mt-2 flex items-center gap-1 text-muted-foreground">
                               <button className="chip-btn" onClick={() => void copy(m.content)}><Copy className="h-3 w-3" />Copy</button>
-                              <button className="chip-btn" onClick={() => void copy(m.content, "Copied — paste into your app with Ctrl+V")}><TextCursorInput className="h-3 w-3" />Insert</button>
+                              <button className="chip-btn" onClick={() => void insert(m.content)}><TextCursorInput className="h-3 w-3" />Insert</button>
                               {i === messages.length - 1 && <button className="chip-btn" onClick={regenerate}><RotateCcw className="h-3 w-3" />Regenerate</button>}
                               <span className="ml-auto text-[11px]">{m.model}</span>
                             </div>
@@ -210,7 +241,7 @@ export function Composer() {
             </motion.div>
           )}
 
-          <motion.div layout={!reduce} className="rounded-[22px] border border-border bg-card shadow-composer">
+          <motion.div layout={!reduce} className={cn("border border-white/10 bg-card/95 shadow-composer backdrop-blur-2xl", expanded ? "rounded-3xl" : "rounded-full")}>
             {ctx.length > 0 && (
               <div className="flex flex-wrap gap-1.5 px-3 pt-3">
                 {ctx.map((c) => (
@@ -228,30 +259,25 @@ export function Composer() {
                 ref={taRef}
                 rows={1}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  requestAnimationFrame(() => setExpanded(e.target.scrollHeight > 44));
+                }}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
                 placeholder="Ask anything..."
                 aria-label="Ask anything"
-                className={cn("min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2.5 text-[15px] leading-5 outline-hidden placeholder:text-muted-foreground", !expanded && "order-2")}
+                className="min-h-[40px] max-h-[200px] flex-1 resize-none bg-transparent px-4 py-2.5 text-[15px] leading-5 outline-hidden placeholder:text-muted-foreground"
               />
-              <div className={cn("flex items-center gap-0.5", expanded ? "justify-between" : "contents")}>
-                <div className={cn("flex items-center gap-0.5", !expanded && "order-1")}>
-                  <button aria-label="Add selected text from clipboard" className="icon-btn h-9 w-9" onClick={() => void pasteSelection()}><Plus className="h-[18px] w-[18px]" /></button>
-                </div>
-                <div className={cn("flex items-center gap-0.5", !expanded && "order-3")}>
-                  <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
-                  <button aria-label="Attach file" className="icon-btn h-9 w-9" onClick={() => fileRef.current?.click()}><Paperclip className="h-[18px] w-[18px]" /></button>
-                  <button aria-label="Voice input" className="icon-btn h-9 w-9" onClick={() => toast.message("Voice input arrives in a later release.")}><Mic className="h-[18px] w-[18px]" /></button>
+              <div className={cn("flex items-center gap-1 pr-1", expanded ? "justify-end" : "shrink-0")}>
+                <button aria-label="Search the web with Google" title="Search the web without opening a browser tab" aria-pressed={webSearch} className={cn("icon-btn h-9 w-9", webSearch && "bg-accent text-accent-foreground")} onClick={() => setWebSearch((value) => !value)}><Chrome className="h-[19px] w-[19px]" /></button>
                   {streaming ? (
                     <button aria-label="Stop" className="send-btn" onClick={() => abortRef.current?.abort()}><Square className="h-3.5 w-3.5 fill-current" /></button>
                   ) : (
                     <button aria-label="Send" className="send-btn" disabled={!text.trim()} onClick={send}><ArrowUp className="h-[18px] w-[18px]" /></button>
                   )}
-                </div>
               </div>
             </div>
           </motion.div>
-          {settings.provider === "demo" && <p className="text-center text-[11px] text-muted-foreground">Demo mode — responses are simulated</p>}
         </motion.div>
       )}
     </AnimatePresence>

@@ -1,83 +1,87 @@
-# ScouterBird implementation audit
+# ScouterBird implementation audit and delivery status
 
 Audit date: 2026-12-15
-Audited ref: main
-Working branch: desktop-native-foundation
+Base inspected: Lovable-generated `main`
+Implementation branch: `desktop-native-foundation`
 
-## Executive summary
+## Summary
 
-The Lovable-generated repository contains a useful React composer prototype and an initial Tauri 2 shell. It is not yet a distributable or verified native desktop application. Several settings and actions are UI-only, and the current build configuration still depends on the hosted Lovable preview and TanStack Start server runtime.
+The original Lovable repository was a useful UI prototype plus an incomplete Tauri scaffold. This branch adds the first real desktop/reading integrations while preserving the ScouterBird brand and three-state composer.
 
-Preserve the existing brand, visual tokens, onboarding, history/settings screens, demo provider, and the three-state composer where practical. Rework the runtime boundary so the product is a self-contained Tauri desktop app.
+The changes are source-level implementation only. They have not yet been compiled or run on Windows/macOS in this environment.
 
-## Implemented foundation
+## Implemented in this branch
 
-- ScouterBird name and a single African-grey-parrot SVG mark.
-- Black/white visual palette with restrained light-blue accents.
-- Compact, expanded, and response composer UI with Markdown rendering and streaming presentation.
-- Conversation history with search, rename, continue, and delete.
-- Onboarding, overview, settings, light/dark/system theme.
-- Clearly labelled deterministic demo provider.
-- Initial Lovable AI Gateway server route.
-- Tauri 2 Cargo project, main/composer window declarations, global-shortcut, autostart, clipboard and tray scaffolding.
-- Initial test setup and one route-matching test.
+### Desktop foundation
+- Tauri 2 remains the desktop framework.
+- Tauri config now uses local generated frontend assets instead of the remote Lovable preview URL.
+- Local Vite development server is configured on port 1420.
+- Static prerender routes are configured for the main app, history and settings.
+- Separate composer window renders a composer-only surface.
+- Native shortcut toggles the floating composer and broadcasts visibility to the webview.
+- Response Insert writes to the system clipboard, hides the overlay, and simulates paste into the previously active app with a copy fallback.
+- Floating window resizes to the visible composer/response content and remains anchored to its current monitor.
+- Launch-at-startup toggle is connected to the native autostart plugin.
+- Shortcut settings are sent to the native global shortcut manager.
+- Composer open/close and history continuation invoke the native overlay.
+- Cross-window localStorage state events synchronize settings, conversations and active conversation.
+- Windows NSIS and macOS DMG bundling targets remain configured.
+- CI workflow builds Windows, macOS Apple Silicon and macOS Intel artifacts and compiles the native messaging host.
+- App icons are generated from the existing ScouterBird SVG during CI.
 
-## Critical blockers
+### Hybrid AI
+- Lovable AI remains the default provider for immediate testing, routed through the hosted ScouterBird chat endpoint from Rust in the desktop runtime.
+- Gemini BYOK is wired to Gemini streaming generation.
+- Gemini key is saved/read/deleted through Rust keyring integration using Windows Credential Manager or macOS Keychain.
+- Provider/model selection and connection testing are available in Settings.
+- Demo provider remains clearly labelled and available for UI testing.
 
-1. `src-tauri/tauri.conf.json` points `frontendDist` at a remote Lovable preview URL. A packaged app must load locally bundled frontend assets.
-2. The Vite configuration is generated around TanStack Start/Nitro. The chat API route runs in that server environment; a packaged static Tauri webview does not automatically run that server.
-3. The native Rust shortcut toggles the composer window, while React maintains a separate `composerOpen` store value. There is no native-to-frontend event bridge, so opening the window does not reliably open the composer UI.
-4. The composer window currently loads the same application shell as the main window. The `overlay=1` query is not used to render a composer-only surface.
-5. The native shell registers a hard-coded Ctrl+Space shortcut. Settings changes and pause state are not synchronized with the native shortcut registration. The macOS default and OS shortcut conflicts need deliberate handling.
-6. The native shell expects a default window icon, but no `src-tauri/icons` assets are present in the repository tree.
-7. The current store persists to browser localStorage. Cross-window synchronization and robust desktop persistence are not implemented.
-8. The Lovable AI Gateway is the only real AI route. Gemini and OpenAI-compatible options are disabled placeholders; there is no secure OS credential storage or native provider client.
-9. The response action labelled Insert only copies text. It does not insert into the previously active application.
-10. Active-app awareness, screen capture, launch-at-startup controls, and several permissions are UI settings rather than completed native integrations.
-11. Attachments are limited to small text-like files in the web UI. Images and PDFs are not actually parsed.
-12. No browser extension or native messaging host exists.
-13. No Windows/macOS CI build workflow or meaningful native integration test suite exists.
+### Reading and documents
+- PDF selectable-text extraction through PDF.js.
+- DOCX extraction through Mammoth.
+- Text, Markdown, CSV, JSON and source-code file extraction.
+- A Read Faster composer action provides a guided reading prompt.
+- Browser extension scans the current tab or user-selected tabs.
+- Extension first estimates local keyword relevance, then asks the Lovable AI endpoint to semantically rank candidate passages.
+- Translucent in-page highlights use green (80–100), blue (66–79), yellow (50–65) and red (below 50).
+- Marker rail shows counts, passage previews, previous/next navigation, play/stop auto-navigation and clear highlights.
+- Selected-text toolbar exposes Copy, Notes and Ask ScouterBird.
+- Browser context includes page title, URL, reading goal, ranked passages and page text.
 
-## Implementation plan
+### Browser-to-desktop bridge
+- Chromium Manifest V3 extension source added.
+- Rust native messaging host source added.
+- Windows and macOS host-registration scripts added.
+- Desktop app starts a loopback listener on 127.0.0.1:47821.
+- A random local bridge token is shared between the app and native host; user-triggered page context is forwarded as a Tauri event.
+- Extension only reads pages after the user selects tabs and grants site access.
 
-### P0 — Make the desktop app genuinely buildable
-- Replace hosted `frontendDist` with local Vite build output.
-- Use a client-only frontend build suitable for Tauri; remove runtime dependence on TanStack Start/Nitro for desktop execution.
-- Add Tauri dev/build scripts, local dev URL, required frontend entry points, icons, and platform bundle configuration.
-- Make the main window and composer window render distinct surfaces.
-- Add a native event bridge for show/hide/focus and synchronize the React state.
-- Make shortcut registration configurable and report conflicts instead of silently failing.
+## Still incomplete or requiring validation
 
-### P1 — Make the core composer real
-- Preserve the three visual states and refine their native window sizing/positioning.
-- Implement reliable focus restoration and Escape dismissal.
-- Add persistent shared conversation/settings state across windows.
-- Implement Gemini BYOK and OpenAI-compatible providers with secure OS credential storage and streaming.
-- Keep demo mode clearly labelled and usable without credentials.
+1. No Windows/macOS native build has been successfully run in this environment. GitHub Actions must be checked after the branch workflow is triggered.
+2. The hosted Lovable AI endpoint must remain deployed and reachable. The desktop app currently uses the existing Lovable preview endpoint as its default; override with `SCOUTERBIRD_LOVABLE_CHAT_URL` when building against a different endpoint.
+3. The extension semantic ranking endpoint also points to the current Lovable preview deployment. If that deployment changes, update `extension/popup.js`.
+4. The native messaging host must be built and registered with the extension ID using the supplied platform scripts.
+5. The current marker first pass is local keyword candidate extraction; Lovable AI then ranks the candidates. This is not a calibrated scientific confidence score.
+6. Active foreground application title/process detection is not yet implemented.
+7. Screen/region capture and OCR are not yet implemented.
+8. Scanned-PDF OCR is not included; PDF.js extracts selectable text only.
+9. Native paste insertion is implemented as a best-effort keyboard shortcut; it still needs platform testing and may require macOS Accessibility permission or fall back to copy for unsupported apps.
+10. Conversation/settings persistence still uses webview localStorage, not SQLite.
+11. Launch-at-startup is wired to the native autostart plugin but still needs platform smoke testing.
+12. OpenAI-compatible BYOK is still disabled.
+13. Voice input is not implemented.
+14. Native multi-monitor, focus restoration, shortcut conflict behavior and tray interactions require real platform testing.
 
-### P2 — Complete desktop integrations
-- Implement copy, controlled paste, and best-effort native text insertion with explicit permission/fallback behavior.
-- Implement active-window metadata only when enabled.
-- Implement explicit screenshot/region capture only when requested.
-- Implement real file attachment extraction for supported text, PDF, and image workflows.
-- Connect startup settings and tray controls to native behavior.
+## Immediate verification sequence
 
-### P3 — Companion browser extension
-- Build a Chromium Manifest V3 extension.
-- Implement user-triggered selected text/page extraction and insertion in supported editors.
-- Add authenticated native messaging between extension and desktop host.
-- Provide install, permission, connection, and troubleshooting documentation.
-
-### P4 — Release quality
-- Add unit, component, native integration, and smoke tests.
-- Add GitHub Actions build jobs for Windows and macOS.
-- Validate installers on actual Windows and macOS environments.
-- Document signing/notarization requirements and release procedure.
+1. Run the GitHub Actions workflow for `desktop-native-foundation`.
+2. Fix compile/build errors reported by Windows and macOS jobs.
+3. Install the Windows artifact and test global shortcut, composer window, Lovable AI and Gemini keychain.
+4. Install the macOS artifact and repeat the same tests.
+5. Build/register the native messaging host, load the extension unpacked and test tab scan, semantic ranking, marker navigation and context handoff.
+6. Only after these tests pass should this branch be merged into `main`.
 
 ## Acceptance criteria
 
-ScouterBird is not complete until it can be installed as a native application on Windows and macOS, summoned globally over another app, show the compact/expanded/response states, stream a real AI answer, preserve conversations, dismiss cleanly, and return focus to the previous app. Browser intelligence must be delivered by a real optional extension, not simulated inside the desktop UI.
-
-## Verification status
-
-This audit is source-code inspection only. The current environment could not clone the repository for local compilation, so no build or native runtime behavior is claimed as tested.
+A release is ready only when the installed native app can be summoned over another application, display all three composer states, stream a real Lovable or Gemini answer, preserve conversations across its windows, extract selectable PDF/DOCX content, and receive user-selected browser-tab context with visible relevance highlights.

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 
 export type Role = "user" | "assistant";
 export type Message = { id: string; role: Role; content: string; demo?: boolean; error?: boolean; model?: string };
@@ -26,11 +27,11 @@ export type Settings = {
 
 export const DEFAULT_SETTINGS: Settings = {
   onboarded: false,
-  provider: "lovable",
-  model: "openai/gpt-6-astra",
+  provider: "gemini",
+  model: "gemini-2.5-flash",
   streaming: true,
   theme: "system",
-  composerWidth: 620,
+  composerWidth: 520,
   position: "bottom-center",
   reducedMotion: false,
   appAwareness: false,
@@ -53,19 +54,32 @@ type State = { settings: Settings; conversations: Conversation[]; activeId: stri
 const KEY = "scouterbird:v1";
 let state: State = { settings: DEFAULT_SETTINGS, conversations: [], activeId: null, composerOpen: false };
 let loaded = false;
+let storageListenerAttached = false;
 const listeners = new Set<() => void>();
 
 function load() {
   if (loaded || typeof window === "undefined") return;
   loaded = true;
+  if (!storageListenerAttached) {
+    storageListenerAttached = true;
+    window.addEventListener("storage", (event) => {
+      if (event.key !== KEY || !event.newValue) return;
+      try {
+        const p = JSON.parse(event.newValue) as Partial<State>;
+        state = { ...state, settings: { ...DEFAULT_SETTINGS, ...p.settings, provider: "gemini", model: p.settings?.provider === "gemini" ? (p.settings.model ?? "gemini-2.5-flash") : "gemini-2.5-flash", shortcuts: { ...DEFAULT_SETTINGS.shortcuts, ...p.settings?.shortcuts } }, conversations: p.conversations ?? [], activeId: p.activeId ?? null };
+        listeners.forEach((listener) => listener());
+      } catch { /* ignore invalid cross-window state */ }
+    });
+  }
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const p = JSON.parse(raw) as Partial<State>;
       state = {
         ...state,
-        settings: { ...DEFAULT_SETTINGS, ...p.settings, shortcuts: { ...DEFAULT_SETTINGS.shortcuts, ...p.settings?.shortcuts } },
+        settings: { ...DEFAULT_SETTINGS, ...p.settings, provider: "gemini", model: p.settings?.provider === "gemini" ? (p.settings.model ?? "gemini-2.5-flash") : "gemini-2.5-flash", shortcuts: { ...DEFAULT_SETTINGS.shortcuts, ...p.settings?.shortcuts } },
         conversations: p.conversations ?? [],
+        activeId: p.activeId ?? null,
       };
     }
   } catch {
@@ -74,7 +88,7 @@ function load() {
 }
 
 function persist() {
-  localStorage.setItem(KEY, JSON.stringify({ settings: state.settings, conversations: state.conversations }));
+  localStorage.setItem(KEY, JSON.stringify({ settings: state.settings, conversations: state.conversations, activeId: state.activeId }));
 }
 
 export function setState(fn: (s: State) => State) {
@@ -112,12 +126,14 @@ export function updateSettings(patch: Partial<Settings>) {
 }
 export function openComposer(open = true) {
   setState((s) => ({ ...s, composerOpen: open }));
+  if (isTauri()) void invoke("set_composer_visible", { visible: open }).catch(() => undefined);
 }
 export function newConversation() {
   setState((s) => ({ ...s, activeId: null }));
 }
 export function continueConversation(id: string) {
   setState((s) => ({ ...s, activeId: id, composerOpen: true }));
+  if (isTauri()) void invoke("set_composer_visible", { visible: true }).catch(() => undefined);
 }
 export function renameConversation(id: string, title: string) {
   setState((s) => ({ ...s, conversations: s.conversations.map((c) => (c.id === id ? { ...c, title } : c)) }));

@@ -1,0 +1,125 @@
+name: ScouterBird desktop builds
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, desktop-native-foundation]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: scouterbird-desktop-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact: windows
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            artifact: macos-arm64
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            artifact: macos-intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri -> target
+            native-host -> target
+      - name: Install frontend dependencies
+        run: bun install
+      - name: Run frontend tests
+        run: bun run test
+      - name: Build native messaging host
+        run: cargo build --release --manifest-path native-host/Cargo.toml --target ${{ matrix.target }}
+      - name: Stage native host
+        shell: bash
+        run: |
+          mkdir -p release/native-host
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            cp native-host/target/${{ matrix.target }}/release/scouterbird-native-host.exe release/native-host/
+          else
+            cp native-host/target/${{ matrix.target }}/release/scouterbird-native-host release/native-host/
+          fi
+      - name: Generate ScouterBird application icons
+        run: bunx tauri icon public/favicon.svg
+      - name: Build Tauri desktop application
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if bunx tauri build --target ${{ matrix.target }}; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "Tauri bundling failed on attempt $attempt; retrying after cleanup delay."
+              sleep 12
+            fi
+          done
+          exit 1
+      - name: Prepare easy-to-find release package
+        shell: bash
+        run: |
+          mkdir -p release/package/Browser-Integration
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            installer="$(find src-tauri/target/${{ matrix.target }}/release/bundle -type f -name '*.exe' | head -n 1)"
+            test -n "$installer"
+            cp "$installer" release/package/ScouterBird-Setup.exe
+            cp release/native-host/scouterbird-native-host.exe release/package/Browser-Integration/ 2>/dev/null || true
+            cp native-host/install-windows.ps1 release/package/Browser-Integration/
+            mkdir -p release/package/Browser-Integration/Chrome-Extension
+            cp -R extension/. release/package/Browser-Integration/Chrome-Extension/
+            printf '1. Run ScouterBird-Setup.exe. 2. Open ScouterBird. 3. Optional Chrome setup: open chrome://extensions, enable Developer mode, choose Load unpacked, and select Browser-Integration/Chrome-Extension. Then run install-windows.ps1 in Browser-Integration and follow its extension-ID prompt. Do not launch the native host manually.\n' > release/package/README.txt
+          else
+            installer="$(find src-tauri/target/${{ matrix.target }}/release/bundle -type f -name '*.dmg' | head -n 1)"
+            test -n "$installer"
+            cp "$installer" "release/package/ScouterBird-${{ matrix.artifact }}.dmg"
+          fi
+      - name: Upload desktop installers and native host
+        uses: actions/upload-artifact@v4
+        with:
+          name: scouterbird-${{ matrix.artifact }}
+          path: |
+            release/package/**
+          if-no-files-found: error
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-desktop
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all platform packages
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Assemble single-layer Windows download
+        shell: bash
+        run: |
+          if [[ -f release-assets/ScouterBird-Setup.exe ]]; then
+            (cd release-assets && zip -r ScouterBird-Windows.zip ScouterBird-Setup.exe README.txt Browser-Integration)
+          fi
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release-assets/ScouterBird-Windows.zip
+            release-assets/*.dmg
+          generate_release_notes: true

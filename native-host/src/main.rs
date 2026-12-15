@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::path::PathBuf;
 
 fn token_path() -> PathBuf {
@@ -15,7 +15,7 @@ fn read_message(input: &mut impl Read) -> io::Result<Option<Value>> {
     serde_json::from_slice(&body).map(Some).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 fn write_message(output: &mut impl Write, value: &Value) -> io::Result<()> {
-    let body = serde_json::to_vec(value)?;
+    let body = serde_json::to_vec(value).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     output.write_all(&(body.len() as u32).to_le_bytes())?; output.write_all(&body)?; output.flush()
 }
 fn forward(value: &Value) -> Result<(), String> {
@@ -24,6 +24,7 @@ fn forward(value: &Value) -> Result<(), String> {
     let mut stream = TcpStream::connect("127.0.0.1:47821").map_err(|_|"Open ScouterBird desktop app first".to_string())?;
     write!(stream,"POST /browser-context HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).map_err(|e|e.to_string())?;
     stream.write_all(&body).map_err(|e|e.to_string())?;
+    stream.shutdown(Shutdown::Write).map_err(|e|e.to_string())?;
     let mut response=String::new(); stream.read_to_string(&mut response).map_err(|e|e.to_string())?;
     if response.starts_with("HTTP/1.1 200") {Ok(())} else {Err("ScouterBird did not accept the browser context".into())}
 }

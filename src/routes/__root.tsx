@@ -9,6 +9,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { isTauri } from "@tauri-apps/api/core";
 import { Clock, LayoutGrid, Settings as SettingsIcon } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import { Composer } from "@/components/composer/Composer";
@@ -126,6 +127,9 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  // Both native windows load the same packaged index.html. The query flag selects the overlay.
+  const overlay = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("window") === "overlay";
+  if (overlay) return <QueryClientProvider client={queryClient}><ThemeSync /><Composer /><Toaster position="top-center" /></QueryClientProvider>;
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -151,7 +155,7 @@ function RootComponent() {
           <Outlet />
         </main>
       </div>
-      <Composer />
+      {typeof window !== "undefined" && !isTauri() && <Composer />}
       <Toaster position="top-center" />
     </QueryClientProvider>
   );
