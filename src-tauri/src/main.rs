@@ -364,11 +364,22 @@ fn show_composer(app: &tauri::AppHandle) {
             let _ = win.set_position(PhysicalPosition::new(x, y));
         }
     }
-    let _ = win.show(); let _ = win.set_focus();
+    let _ = win.show();
+    let _ = win.set_focus();
+    let _ = app.emit("scouterbird://composer-visibility", serde_json::json!({"visible": true}));
+}
+fn hide_composer(app: &tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("composer") { let _ = win.hide(); }
+    let _ = app.emit("scouterbird://composer-visibility", serde_json::json!({"visible": false}));
 }
 fn toggle_composer(app: &tauri::AppHandle) {
     let Some(win) = app.get_webview_window("composer") else { return };
-    if win.is_visible().unwrap_or(false) { let _ = win.hide(); } else { show_composer(app); }
+    if win.is_visible().unwrap_or(false) { hide_composer(app); } else { show_composer(app); }
+}
+
+#[tauri::command]
+fn set_composer_visible(app: tauri::AppHandle, visible: bool) {
+    if visible { show_composer(&app); } else { hide_composer(&app); }
 }
 
 #[tauri::command]
@@ -414,7 +425,7 @@ fn configure_global_shortcut(app: tauri::AppHandle, shortcut: String, paused: bo
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_gemini_api_key, set_gemini_api_key, delete_gemini_api_key, configure_global_shortcut, request_browser_action])
+        .invoke_handler(tauri::generate_handler![get_gemini_api_key, set_gemini_api_key, delete_gemini_api_key, configure_global_shortcut, request_browser_action, set_composer_visible])
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, event| if event.state() == ShortcutState::Pressed { toggle_composer(app) }).build())
@@ -445,7 +456,13 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event { api.prevent_close(); let _ = window.hide(); }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+                if window.label() == "composer" {
+                    let _ = window.app_handle().emit("scouterbird://composer-visibility", serde_json::json!({"visible": false}));
+                }
+            }
         })
         .run(tauri::generate_context!())
         .unwrap_or_else(|error| { eprintln!("ScouterBird failed to start: {error}"); std::process::exit(1) });
