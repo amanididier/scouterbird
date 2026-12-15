@@ -3,14 +3,38 @@
   "productName": "ScouterBird",
   "identifier": "app.scouterbird.desktop",
   "version": "0.1.0",
-  "build": { "frontendDist": "https://id-preview--4726f3a5-fdb6-40f4-9301-32b839fc7fe4.lovable.app" },
+  "build": {
+    "beforeDevCommand": "npm run dev -- --host 127.0.0.1",
+    "devUrl": "http://localhost:3000",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../.output/public"
+  },
   "app": {
     "windows": [
       { "label": "main", "title": "ScouterBird", "width": 960, "height": 680, "visible": true },
-      { "label": "composer", "title": "ScouterBird Composer", "url": "/?overlay=1", "width": 680, "height": 560,
-        "decorations": false, "transparent": true, "alwaysOnTop": true, "skipTaskbar": true, "visible": false, "resizable": false }
+      {
+        "label": "composer",
+        "title": "ScouterBird Composer",
+        "url": "/?overlay=1",
+        "width": 760,
+        "height": 560,
+        "minWidth": 420,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "resizable": false,
+        "shadow": true
+      }
     ],
-    "security": { "csp": "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com" }
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: asset:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com"
+    }
   },
-  "bundle": { "active": true, "targets": ["nsis", "dmg"], "shortDescription": "ScouterBird — universal AI composer" }
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "dmg"],
+    "shortDescription": "ScouterBird — universal AI composer"
+  }
 }
