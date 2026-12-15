@@ -1,0 +1,67 @@
+name: ScouterBird desktop builds
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, desktop-native-foundation]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact: windows
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            artifact: macos-arm64
+          - os: macos-13
+            target: x86_64-apple-darwin
+            artifact: macos-intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri -> target
+            native-host -> target
+      - name: Install frontend dependencies
+        run: bun install
+      - name: Run frontend tests
+        run: bun run test
+      - name: Build native messaging host
+        run: cargo build --release --manifest-path native-host/Cargo.toml --target ${{ matrix.target }}
+      - name: Stage native host
+        shell: bash
+        run: |
+          mkdir -p release/native-host
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            cp native-host/target/${{ matrix.target }}/release/scouterbird-native-host.exe release/native-host/
+          else
+            cp native-host/target/${{ matrix.target }}/release/scouterbird-native-host release/native-host/
+          fi
+      - name: Generate ScouterBird application icons
+        run: bunx tauri icon public/favicon.svg
+      - name: Build Tauri desktop application
+        run: bunx tauri build --target ${{ matrix.target }}
+      - name: Upload desktop installers and native host
+        uses: actions/upload-artifact@v4
+        with:
+          name: scouterbird-${{ matrix.artifact }}
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/**
+            release/native-host/**
+          if-no-files-found: error
