@@ -103,6 +103,16 @@ fn set_composer_visible(app: tauri::AppHandle, visible: bool) -> Result<(), Stri
     else { win.hide().map_err(|e| e.to_string())?; }
     Ok(())
 }
+#[tauri::command]
+fn configure_global_shortcut(app: tauri::AppHandle, shortcut: String, paused: bool) -> Result<(), String> {
+    let parsed = shortcut.parse::<Shortcut>().map_err(|e| format!("Invalid shortcut: {e}"))?;
+    let manager = app.global_shortcut();
+    manager.unregister_all().map_err(|e| format!("Could not reset global shortcuts: {e}"))?;
+    if !paused {
+        manager.register(parsed).map_err(|e| format!("Shortcut is unavailable: {e}"))?;
+    }
+    Ok(())
+}
 fn toggle_composer(app: &tauri::AppHandle) {
     let Some(win) = app.get_webview_window("composer") else { return };
     if win.is_visible().unwrap_or(false) {
@@ -130,7 +140,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new()
             .with_handler(|app, _s, ev| if ev.state() == ShortcutState::Pressed { toggle_composer(app) })
             .build())
-        .invoke_handler(tauri::generate_handler![set_gemini_api_key, get_gemini_api_key, delete_gemini_api_key, lovable_chat, set_composer_visible])
+        .invoke_handler(tauri::generate_handler![set_gemini_api_key, get_gemini_api_key, delete_gemini_api_key, lovable_chat, set_composer_visible, configure_global_shortcut])
         .setup(|app| {
             app.global_shortcut().register("Ctrl+Space".parse::<Shortcut>()?)?;
             if let Ok(token) = ensure_bridge_token() { start_browser_bridge(app.handle().clone(), token); }
