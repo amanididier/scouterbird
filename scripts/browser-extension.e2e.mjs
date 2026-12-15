@@ -19,7 +19,7 @@ try {
   });
   const page = await context.newPage();
   await page.goto("https://example.com", { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => window.__scouterBirdContentReady === true, { timeout: 10000 });
+  await page.waitForFunction(() => window.__scouterBirdContentReady === true, undefined, { timeout: 10000 });
   await page.setContent(`<!doctype html>
     <html><head><title>Solar energy research</title></head>
     <body>
