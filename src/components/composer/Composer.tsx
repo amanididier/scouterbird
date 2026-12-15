@@ -10,28 +10,13 @@ import { LogoMark } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
 import { getState, matchShortcut, openComposer, newConversation, uid, useStore, writeMessages, type Message } from "@/lib/store";
 import { streamDemo } from "@/lib/demo";
+import { streamAI } from "@/lib/ai";
 
 type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" | "browser" | "tab-list" };
 type BrowserContextPayload = { goal?: string; tabs?: { title?: string; url?: string; text?: string; pageText?: string }[]; createdAt?: string };
 type BrowserTabIndexPayload = { tabs?: { title?: string; url?: string; active?: boolean; pinned?: boolean; windowId?: number }[]; updatedAt?: string };
 const MAX_FILE = 200_000;
 
-async function* streamLovable(messages: Message[], context: string, signal: AbortSignal) {
-  const res = await fetch("/api/chat", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ messages: messages.map(({ role, content }) => ({ role, content })), ...(context ? { context } : {}) }),
-    signal,
-  });
-  if (!res.ok || !res.body) throw new Error((await res.text().catch(() => "")) || "Network error. Check your connection.");
-  const reader = res.body.getReader();
-  const dec = new TextDecoder();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    yield dec.decode(value, { stream: true });
-  }
-}
 
 export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   const storedOpen = useStore((s) => s.composerOpen);
@@ -146,7 +131,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     let content = "";
     try {
       const last = history.at(-1)?.content ?? "";
-      const gen = isDemo ? streamDemo(last, ac.signal) : streamLovable(history, context, ac.signal);
+      const gen = isDemo ? streamDemo(last, ac.signal) : streamAI({ messages: history, context, provider: s.provider, model: s.model, signal: ac.signal });
       for await (const chunk of gen) {
         content += chunk;
         if (s.streaming) setLive({ ...draft, content });
