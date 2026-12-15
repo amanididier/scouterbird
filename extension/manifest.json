@@ -3,17 +3,17 @@
   "name": "ScouterBird — Browser companion",
   "version": "0.3.0",
   "description": "A quiet browser companion for page context, highlighting and selection capture.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvwOM8wxJVp579lzvWGxFGJhMTZqAAutSmXsYNhJzmM5qPYmJ7baw8RjGdzen/Z0E1mvDqNfAe3ncbWGYsRVF+wL6GktigM1YKeigDxL1SpkzACEABBoowHNhc+PnExVSv+iZnEcVeSfWiz/1DYb2dCSMMyEXmpZ36aoun1B/NTJNOssOU+XWXKAjcC/hYbW3CYu391i9HyIslCR7xmBfXQqYfAvNoB3p7ikYeFhq8CHZbgjWRvMtjr83f32+P3n/tZ9UmieB0WGA8OIbCzIJ+OQliwfA5ph82VMR771/NNWGEro+Ic5gruS/RA8/UfSqdhT/YalhHfkeJ9H7zg/7iQIDAQAB",
   "permissions": [
     "tabs",
     "scripting",
     "storage",
     "contextMenus",
     "alarms",
-    "clipboardWrite"
+    "clipboardWrite",
+    "nativeMessaging"
   ],
-  "optional_host_permissions": [
-    "<all_urls>"
-  ],
+  "optional_host_permissions": ["<all_urls>"],
   "action": {
     "default_title": "ScouterBird",
     "default_icon": {
@@ -21,23 +21,13 @@
       "32": "icons/32.png"
     }
   },
-  "background": {
-    "service_worker": "background.js"
-  },
+  "background": { "service_worker": "background.js" },
   "content_scripts": [
     {
-      "matches": [
-        "http://*/*",
-        "https://*/*"
-      ],
-      "js": [
-        "content.js"
-      ],
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
       "run_at": "document_idle"
     }
-  ],
-  "host_permissions": [
-    "http://127.0.0.1:17381/*"
   ],
   "icons": {
     "16": "icons/16.png",
