@@ -102,6 +102,7 @@ fn set_composer_visible(app: tauri::AppHandle, visible: bool) -> Result<(), Stri
     let win = app.get_webview_window("composer").ok_or("Composer window not found")?;
     if visible { win.show().map_err(|e| e.to_string())?; win.set_focus().map_err(|e| e.to_string())?; }
     else { win.hide().map_err(|e| e.to_string())?; }
+    app.emit("scouterbird://composer-state", visible).map_err(|e| e.to_string())?;
     Ok(())
 }
 #[tauri::command]
