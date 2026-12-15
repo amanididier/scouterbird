@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-desktop:
@@ -63,11 +63,46 @@ jobs:
         run: bunx tauri icon public/favicon.svg
       - name: Build Tauri desktop application
         run: bunx tauri build --target ${{ matrix.target }}
+      - name: Prepare easy-to-find release package
+        shell: bash
+        run: |
+          mkdir -p release/package
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            installer="$(find src-tauri/target/${{ matrix.target }}/release/bundle -type f -name '*.exe' | head -n 1)"
+            test -n "$installer"
+            cp "$installer" release/package/ScouterBird-Setup.exe
+            cp release/native-host/scouterbird-native-host.exe release/package/ 2>/dev/null || true
+            printf 'Run ScouterBird-Setup.exe to install ScouterBird. The native host is included for browser integration.\n' > release/package/README.txt
+            (cd release/package && 7z a ../ScouterBird-Windows.zip .)
+          else
+            installer="$(find src-tauri/target/${{ matrix.target }}/release/bundle -type f -name '*.dmg' | head -n 1)"
+            test -n "$installer"
+            cp "$installer" "release/package/ScouterBird-${{ matrix.artifact }}.dmg"
+          fi
       - name: Upload desktop installers and native host
         uses: actions/upload-artifact@v4
         with:
           name: scouterbird-${{ matrix.artifact }}
           path: |
-            src-tauri/target/${{ matrix.target }}/release/bundle/**
+            release/ScouterBird-Windows.zip
+            release/package/*.dmg
             release/native-host/**
           if-no-files-found: error
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-desktop
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all platform packages
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release-assets/ScouterBird-Windows.zip
+            release-assets/*.dmg
+          generate_release_notes: true
