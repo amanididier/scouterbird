@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       { "label": "main", "title": "ScouterBird", "width": 960, "height": 680, "visible": true, "center": true, "minWidth": 720, "minHeight": 520 },
-      { "label": "composer", "title": "ScouterBird", "url": "/overlay/index.html", "width": 560, "height": 104, "decorations": false, "transparent": true, "alwaysOnTop": true, "skipTaskbar": true, "visible": false, "resizable": false, "shadow": true }
+      { "label": "composer", "title": "ScouterBird", "url": "/index.html?window=overlay", "width": 560, "height": 104, "decorations": false, "transparent": true, "alwaysOnTop": true, "skipTaskbar": true, "visible": false, "resizable": false, "shadow": true }
     ],
     "security": {
       "csp": "default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com https://id-preview--4726f3a5-fdb6-40f4-9301-32b839fc7fe4.lovable.app ipc: http://ipc.localhost; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com"
