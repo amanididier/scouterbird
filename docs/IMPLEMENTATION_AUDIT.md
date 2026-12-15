@@ -19,6 +19,7 @@ The changes are source-level implementation only. They have not yet been compile
 - Static prerender routes are configured for the main app, history and settings.
 - Separate composer window renders a composer-only surface.
 - Native shortcut toggles the floating composer and broadcasts visibility to the webview.
+- Response Insert writes to the system clipboard, hides the overlay, and simulates paste into the previously active app with a copy fallback.
 - Floating window resizes to the visible composer/response content and remains anchored to its current monitor.
 - Launch-at-startup toggle is connected to the native autostart plugin.
 - Shortcut settings are sent to the native global shortcut manager.
@@ -65,7 +66,7 @@ The changes are source-level implementation only. They have not yet been compile
 6. Active foreground application title/process detection is not yet implemented.
 7. Screen/region capture and OCR are not yet implemented.
 8. Scanned-PDF OCR is not included; PDF.js extracts selectable text only.
-9. Universal insertion into arbitrary application fields is not implemented. The current Insert action copies text for manual paste.
+9. Native paste insertion is implemented as a best-effort keyboard shortcut; it still needs platform testing and may require macOS Accessibility permission or fall back to copy for unsupported apps.
 10. Conversation/settings persistence still uses webview localStorage, not SQLite.
 11. Launch-at-startup is wired to the native autostart plugin but still needs platform smoke testing.
 12. OpenAI-compatible BYOK is still disabled.
