@@ -169,8 +169,8 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           style={{ width: settings.composerWidth }}
         >
           {hasResponse && open && (
-            <motion.div layout={!reduce} className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-composer">
-              <div className="flex items-center justify-between border-b border-border px-4 py-2 text-xs text-muted-foreground">
+            <motion.div layout={!reduce} className="flex flex-col gap-2 overflow-hidden rounded-none border-0 bg-transparent px-2 py-1 shadow-none">
+              <div className="flex items-center justify-between px-2 py-1 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-2"><LogoMark className="h-4 w-4 text-foreground" />{conv?.title ?? "New conversation"}</span>
                 <span className="flex items-center gap-1">
                   <button aria-label="New conversation" className="icon-btn" onClick={() => newConversation()}><Plus className="h-3.5 w-3.5" /></button>
