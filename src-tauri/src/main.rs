@@ -186,7 +186,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, event| if event.state() == ShortcutState::Pressed { toggle_composer(app) }).build())
         .setup(|app| {
             let token = bridge_token().map_err(std::io::Error::other)?;
-            if let Err(error) = install_native_messaging_host(app) { eprintln!("ScouterBird browser native host registration failed: {error}"); }
+            if let Err(error) = install_native_messaging_host(app.handle()) { eprintln!("ScouterBird browser native host registration failed: {error}"); }
             start_browser_context_server(app.handle().clone(), token);
             app.global_shortcut().register("Ctrl+Space".parse::<Shortcut>()?)?;
             let open = MenuItem::with_id(app, "open", "Open composer", true, None::<&str>)?;
