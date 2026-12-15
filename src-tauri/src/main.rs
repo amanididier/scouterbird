@@ -53,7 +53,7 @@ fn start_browser_context_server(app: tauri::AppHandle) {
                 respond(request, 400, "{\"ok\":false,\"error\":\"No tab context provided\"}", &origin); continue;
             }
             match app.emit("scouterbird://browser-context", payload) {
-                Ok(()) => respond(request, 200, "{\"ok\":true}", &origin),
+                Ok(()) => { show_composer(&app); respond(request, 200, "{\"ok\":true}", &origin); },
                 Err(_) => respond(request, 503, "{\"ok\":false,\"error\":\"ScouterBird could not receive the context\"}", &origin),
             }
         }
@@ -61,9 +61,8 @@ fn start_browser_context_server(app: tauri::AppHandle) {
 }
 
 
-fn toggle_composer(app: &tauri::AppHandle) {
+fn show_composer(app: &tauri::AppHandle) {
     let Some(win) = app.get_webview_window("composer") else { return };
-    if win.is_visible().unwrap_or(false) { let _ = win.hide(); return; }
     // Bottom-centre of the monitor under the cursor, above the taskbar / Dock (work area).
     if let Ok(cursor) = app.cursor_position() {
         if let Ok(Some(mon)) = app.monitor_from_point(cursor.x, cursor.y) {
@@ -76,6 +75,11 @@ fn toggle_composer(app: &tauri::AppHandle) {
     }
     let _ = win.show();
     let _ = win.set_focus();
+}
+
+fn toggle_composer(app: &tauri::AppHandle) {
+    let Some(win) = app.get_webview_window("composer") else { return };
+    if win.is_visible().unwrap_or(false) { let _ = win.hide(); } else { show_composer(app); }
 }
 
 fn main() {
