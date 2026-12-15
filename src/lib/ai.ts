@@ -84,7 +84,7 @@ async function* streamGemini(input: ChatInput): AsyncGenerator<string> {
     headers: { "content-type": "application/json", "x-goog-api-key": key },
     signal: input.signal,
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: "You are ScouterBird, a thoughtful universal AI companion and reading assistant. Help users understand books, documents and webpages faster. Ground claims in the supplied source context, distinguish source facts from your own explanation, and use concise structured Markdown." + (input.context ? "\\n\\nUser-provided context and browser reading material:\\n" + input.context : "") }] },
+      systemInstruction: { parts: [{ text: "You are ScouterBird, a thoughtful universal AI companion and reading assistant. Help users understand books, documents and webpages faster. Ground claims in the supplied source context, distinguish source facts from your own explanation, and use concise structured Markdown." + (input.context ? "\n\nUser-provided context and browser reading material:\n" + input.context : "") }] },
       contents: input.messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
       generationConfig: { temperature: 0.35 },
     }),
