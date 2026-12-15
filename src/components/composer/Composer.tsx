@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUp, ChevronDown, ChevronUp, ClipboardPaste, Copy, FileText, Mic, Paperclip, Plus, RotateCcw, Square, TextCursorInput, X } from "lucide-react";
+import { ArrowUp, BookOpen, ChevronDown, ChevronUp, ClipboardPaste, Copy, FileText, Mic, Paperclip, Plus, RotateCcw, Square, TextCursorInput, X } from "lucide-react";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
@@ -11,9 +11,10 @@ import { streamDemo } from "@/lib/demo";
 import { streamAI, isTauri } from "@/lib/ai";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { extractDocumentText } from "@/lib/documents";
 
 type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" | "page" };
-const MAX_FILE = 200_000;
+const MAX_FILE = 25_000_000;
 
 export function Composer() {
   const open = useStore((s) => s.composerOpen);
@@ -148,11 +149,14 @@ export function Composer() {
 
   async function onFiles(files: FileList | null) {
     for (const f of Array.from(files ?? [])) {
-      const textual = f.type.startsWith("text/") || /\.(md|txt|csv|json|ts|tsx|js|py|html|css)$/i.test(f.name);
-      if (!textual) { toast.error(`${f.name}: images and PDFs are read by the desktop app; the web preview accepts text files.`); continue; }
-      if (f.size > MAX_FILE) { toast.error(`${f.name} is larger than 200 KB`); continue; }
-      const body = await f.text();
-      setCtx((c) => [...c, { id: uid(), label: f.name, text: body, kind: "file" }]);
+      if (f.size > MAX_FILE) { toast.error(`${f.name} is larger than 25 MB`); continue; }
+      try {
+        const body = await extractDocumentText(f);
+        setCtx((c) => [...c, { id: uid(), label: f.name, text: body, kind: "file" }]);
+        toast.success(`Added ${f.name} for reading`);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : `Could not read ${f.name}`);
+      }
     }
   }
 
@@ -257,6 +261,7 @@ export function Composer() {
                 </div>
                 <div className={cn("flex items-center gap-0.5", !expanded && "order-3")}>
                   <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
+                  <button aria-label="Read faster" title="Read faster" className="icon-btn h-9 w-9" onClick={() => setText(ctx.length ? "Help me read this material faster. Give me a concise overview, key ideas, important terms, and a short reading guide grounded in the attached material." : "Help me read faster. I will share a document or webpage; explain the main ideas, define important terms, and identify what I should focus on.")}><BookOpen className="h-[18px] w-[18px]" /></button>
                   <button aria-label="Attach file" className="icon-btn h-9 w-9" onClick={() => fileRef.current?.click()}><Paperclip className="h-[18px] w-[18px]" /></button>
                   <button aria-label="Voice input" className="icon-btn h-9 w-9" onClick={() => toast.message("Voice input arrives in a later release.")}><Mic className="h-[18px] w-[18px]" /></button>
                   {streaming ? (
