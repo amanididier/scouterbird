@@ -33,6 +33,7 @@ export function Composer() {
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
 
   const messages = [...(conv?.messages ?? []), ...(live ? [live] : [])];
   const hasResponse = messages.length > 0;
@@ -90,6 +91,27 @@ export function Composer() {
     void invoke("configure_global_shortcut", { shortcut: settings.shortcuts.open, paused: settings.shortcutsPaused })
       .catch((error) => toast.error(String(error)));
   }, [settings.shortcuts.open, settings.shortcutsPaused]);
+  useEffect(() => {
+    if (!isTauri() || new URLSearchParams(window.location.search).get("overlay") !== "1") return;
+    const previousBody = document.body.style.backgroundColor;
+    const previousRoot = document.documentElement.style.backgroundColor;
+    document.body.style.backgroundColor = "transparent";
+    document.documentElement.style.backgroundColor = "transparent";
+    return () => { document.body.style.backgroundColor = previousBody; document.documentElement.style.backgroundColor = previousRoot; };
+  }, []);
+  useEffect(() => {
+    if (!isTauri() || !open) return;
+    const element = overlayRef.current;
+    if (!element) return;
+    const resize = () => {
+      const rect = element.getBoundingClientRect();
+      void invoke("resize_composer", { width: Math.ceil(rect.width), height: Math.ceil(rect.height) + 24 }).catch(() => undefined);
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(element);
+    resize();
+    return () => observer.disconnect();
+  }, [open, settings.composerWidth]);
   useEffect(() => { if (open) requestAnimationFrame(() => taRef.current?.focus()); }, [open]);
   useEffect(() => {
     const ta = taRef.current;
@@ -184,6 +206,7 @@ export function Composer() {
     <AnimatePresence>
       {open && (
         <motion.div
+          ref={overlayRef}
           {...anim}
           role="dialog"
           aria-label="ScouterBird composer"
