@@ -84,8 +84,9 @@ jobs:
             cp "$installer" release/package/ScouterBird-Setup.exe
             cp release/native-host/scouterbird-native-host.exe release/package/Browser-Integration/ 2>/dev/null || true
             cp native-host/install-windows.ps1 release/package/Browser-Integration/
-            (cd extension && 7z a ../release/package/Browser-Integration/ScouterBird-Chrome-Extension.zip .)
-            printf '1. Run ScouterBird-Setup.exe. 2. Open ScouterBird. 3. Browser integration is optional; see Browser-Integration for the Chrome extension and bridge installer. Do not launch the native host manually.\n' > release/package/README.txt
+            mkdir -p release/package/Browser-Integration/Chrome-Extension
+            cp -R extension/. release/package/Browser-Integration/Chrome-Extension/
+            printf '1. Run ScouterBird-Setup.exe. 2. Open ScouterBird. 3. Optional Chrome setup: open chrome://extensions, enable Developer mode, choose Load unpacked, and select Browser-Integration/Chrome-Extension. Then run install-windows.ps1 in Browser-Integration and follow its extension-ID prompt. Do not launch the native host manually.\n' > release/package/README.txt
           else
             installer="$(find src-tauri/target/${{ matrix.target }}/release/bundle -type f -name '*.dmg' | head -n 1)"
             test -n "$installer"
