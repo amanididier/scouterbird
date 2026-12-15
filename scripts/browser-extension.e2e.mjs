@@ -1,12 +1,22 @@
 import { chromium } from "playwright";
-import { mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const extensionPath = resolve("extension");
-const profile = await mkdtemp(join(tmpdir(), "scouterbird-extension-e2e-"));
+const sourceExtensionPath = resolve("extension");
+const tempRoot = await mkdtemp(join(tmpdir(), "scouterbird-extension-e2e-"));
+const profile = join(tempRoot, "profile");
+const extensionPath = join(tempRoot, "extension");
 let context;
 try {
+  await cp(sourceExtensionPath, extensionPath, { recursive: true });
+  // Static content scripts need granted host access. Model the user granting
+  // the test site in a temporary copy; the shipped manifest keeps this optional.
+  const manifestPath = join(extensionPath, "manifest.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  delete manifest.optional_host_permissions;
+  manifest.host_permissions = ["https://example.com/*"];
+  await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
   context = await chromium.launchPersistentContext(profile, {
     headless: false,
     channel: "chromium",
@@ -54,5 +64,5 @@ try {
   console.log("PASS: Chromium loaded the unpacked MV3 extension; Shift+H highlights, the reading rail navigates/clears, and selection exposes Copy.");
 } finally {
   if (context) await context.close();
-  await rm(profile, { recursive: true, force: true });
+  await rm(tempRoot, { recursive: true, force: true });
 }
