@@ -8,26 +8,12 @@ import { LogoMark } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
 import { getState, matchShortcut, openComposer, newConversation, uid, useStore, writeMessages, type Message } from "@/lib/store";
 import { streamDemo } from "@/lib/demo";
+import { streamAI, isTauri } from "@/lib/ai";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
-type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" };
+type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" | "page" };
 const MAX_FILE = 200_000;
-
-async function* streamLovable(messages: Message[], context: string, signal: AbortSignal) {
-  const res = await fetch("/api/chat", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ messages: messages.map(({ role, content }) => ({ role, content })), ...(context ? { context } : {}) }),
-    signal,
-  });
-  if (!res.ok || !res.body) throw new Error((await res.text().catch(() => "")) || "Network error. Check your connection.");
-  const reader = res.body.getReader();
-  const dec = new TextDecoder();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    yield dec.decode(value, { stream: true });
-  }
-}
 
 export function Composer() {
   const open = useStore((s) => s.composerOpen);
@@ -71,6 +57,37 @@ export function Composer() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlistenState: (() => void) | undefined;
+    let unlistenContext: (() => void) | undefined;
+    void listen<boolean>("scouterbird://composer-state", (event) => openComposer(event.payload)).then((fn) => { unlistenState = fn; });
+    void listen<{ goal?: string; tabs?: { title?: string; url?: string; text?: string; pageText?: string }[] }>("scouterbird://browser-context", (event) => {
+      const payload = event.payload;
+      const pages = (payload.tabs ?? []).map((tab) => ({
+        id: uid(),
+        label: `${tab.title || "Browser page"} · ${tab.url || "Open tab"}`,
+        kind: "page" as const,
+        text: [
+          `Page: ${tab.title || "Untitled"}`,
+          `URL: ${tab.url || ""}`,
+          payload.goal ? `Reading goal: ${payload.goal}` : "",
+          tab.text ? `Relevant marked passages:\\n${tab.text}` : "",
+          tab.pageText ? `Page text:\\n${tab.pageText}` : "",
+        ].filter(Boolean).join("\\n\\n"),
+      }));
+      if (pages.length) {
+        setCtx((current) => [...current, ...pages]);
+        openComposer(true);
+        toast.success(`Added reading context from ${pages.length} browser tab(s)`);
+      }
+    }).then((fn) => { unlistenContext = fn; });
+    return () => { unlistenState?.(); unlistenContext?.(); };
+  }, []);
+  useEffect(() => {
+    if (!isTauri()) return;
+    void invoke("set_composer_visible", { visible: open }).catch(() => undefined);
+  }, [open]);
   useEffect(() => { if (open) requestAnimationFrame(() => taRef.current?.focus()); }, [open]);
   useEffect(() => {
     const ta = taRef.current;
@@ -94,7 +111,7 @@ export function Composer() {
     let content = "";
     try {
       const last = history.at(-1)?.content ?? "";
-      const gen = isDemo ? streamDemo(last, ac.signal) : streamLovable(history, context, ac.signal);
+      const gen = isDemo ? streamDemo(last, ac.signal) : streamAI({ messages: history, context, provider: s.provider, model: s.model, signal: ac.signal });
       for await (const chunk of gen) {
         content += chunk;
         if (s.streaming) setLive({ ...draft, content });
