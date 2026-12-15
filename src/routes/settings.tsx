@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { LogoMark } from "@/components/brand/Logo";
 import { getVersion } from "@tauri-apps/api/app";
+import { invoke } from "@tauri-apps/api/core";
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
 import { deleteGeminiKey, hasGeminiKey, isTauri, saveGeminiKey, streamAI } from "@/lib/ai";
 import { cn } from "@/lib/utils";
@@ -214,8 +215,15 @@ const ACTIONS: [ShortcutAction, string][] = [["open", "Open composer"], ["close"
 
 function ShortcutsTab() {
   const sc = useStore((s) => s.settings.shortcuts);
+  const paused = useStore((s) => s.settings.shortcutsPaused);
   const [rec, setRec] = useState<ShortcutAction | null>(null);
   const conflicts = findConflicts(sc);
+  useEffect(() => {
+    if (!isTauri()) return;
+    void invoke("configure_global_shortcut", { shortcut: sc.open, paused }).catch((error) => {
+      toast.error(error instanceof Error ? error.message : "Could not register the global shortcut.");
+    });
+  }, [sc.open, paused]);
   useEffect(() => {
     if (!rec) return;
     const h = (e: KeyboardEvent) => {
