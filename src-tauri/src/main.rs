@@ -2,7 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use tauri::{menu::{Menu, MenuItem}, tray::TrayIconBuilder, Manager, PhysicalPosition};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
-use std::{io::Read, thread};
+use std::{collections::{HashMap, VecDeque}, io::Read, sync::{Condvar, Mutex}, thread, time::{Duration, Instant}};
 use tauri::Emitter;
 use tiny_http::{Header, Method, Response, Server, StatusCode};
 use keyring::Entry;
@@ -11,6 +11,58 @@ const BRIDGE_SERVICE: &str = "app.scouterbird.desktop";
 const BRIDGE_USER: &str = "browser-bridge-token";
 const NATIVE_HOST_NAME: &str = "app.scouterbird.browser";
 const EXTENSION_ID: &str = "pcbccafkdnhndbjmbcpfiolbeieaplll";
+
+
+#[derive(Default)]
+struct BrowserBridgeData {
+    commands: VecDeque<serde_json::Value>,
+    results: HashMap<String, serde_json::Value>,
+}
+#[derive(Default)]
+struct BrowserBridgeState {
+    data: Mutex<BrowserBridgeData>,
+    changed: Condvar,
+}
+impl BrowserBridgeState {
+    fn enqueue(&self, command: serde_json::Value) {
+        if let Ok(mut data) = self.data.lock() {
+            data.commands.push_back(command);
+            self.changed.notify_all();
+        }
+    }
+    fn take_next(&self) -> Option<serde_json::Value> {
+        self.data.lock().ok()?.commands.pop_front()
+    }
+    fn complete(&self, id: &str, result: serde_json::Value) {
+        if let Ok(mut data) = self.data.lock() {
+            data.results.insert(id.to_string(), result);
+            self.changed.notify_all();
+        }
+    }
+    fn wait_for_result(&self, id: &str, timeout: Duration) -> Result<serde_json::Value, String> {
+        let deadline = Instant::now() + timeout;
+        let mut data = self.data.lock().map_err(|_| "Browser command queue is unavailable")?;
+        loop {
+            if let Some(result) = data.results.remove(id) { return Ok(result); }
+            let now = Instant::now();
+            if now >= deadline {
+                data.commands.retain(|command| command.get("id").and_then(|v| v.as_str()) != Some(id));
+                return Err("The browser companion did not respond. Make sure Chrome or Edge is open and the ScouterBird extension is enabled.".into());
+            }
+            let (next, wait) = self.changed.wait_timeout(data, deadline - now)
+                .map_err(|_| "Browser command queue is unavailable")?;
+            data = next;
+            if wait.timed_out() && !data.results.contains_key(id) {
+                data.commands.retain(|command| command.get("id").and_then(|v| v.as_str()) != Some(id));
+                return Err("The browser companion did not respond. Make sure Chrome or Edge is open and the ScouterBird extension is enabled.".into());
+            }
+        }
+    }
+}
+fn respond_json(request: tiny_http::Request, status: u16, value: &serde_json::Value) {
+    let body = serde_json::to_string(value).unwrap_or_else(|_| r#"{"ok":false}"#.into());
+    respond(request, status, &body);
+}
 
 fn bridge_token() -> Result<String, String> {
     let entry = Entry::new(BRIDGE_SERVICE, BRIDGE_USER).map_err(|e| e.to_string())?;
@@ -75,6 +127,22 @@ fn start_browser_context_server(app: tauri::AppHandle, token: String) {
                     Ok(value) => value,
                     Err(_) => { respond(request, 400, r#"{"ok":false,"error":"Invalid context payload"}"#); return; }
                 };
+                if route == "/browser-command-poll" {
+                    let command = app.state::<BrowserBridgeState>().take_next();
+                    respond_json(request, 200, &serde_json::json!({"ok":true,"command":command}));
+                    return;
+                }
+                if route == "/browser-command-result" {
+                    let command_id = payload.get("commandId").and_then(|value| value.as_str()).unwrap_or("");
+                    let result = payload.get("result").cloned().unwrap_or(serde_json::Value::Null);
+                    if command_id.is_empty() || command_id.len() > 100 {
+                        respond(request, 400, r#"{"ok":false,"error":"Invalid command ID"}"#);
+                        return;
+                    }
+                    app.state::<BrowserBridgeState>().complete(command_id, result);
+                    respond(request, 200, r#"{"ok":true,"acknowledged":true}"#);
+                    return;
+                }
                 if payload.get("tabs").and_then(|value| value.as_array()).is_none() {
                     respond(request, 400, r#"{"ok":false,"error":"No tab context provided"}"#);
                     return;
@@ -176,6 +244,23 @@ fn delete_gemini_api_key() -> Result<(), String> {
     let entry = Entry::new("app.scouterbird.desktop", "gemini-api-key").map_err(|e| e.to_string())?;
     match entry.delete_credential() { Ok(()) | Err(keyring::Error::NoEntry) => Ok(()), Err(e) => Err(e.to_string()) }
 }
+
+#[tauri::command]
+fn request_browser_action(
+    state: tauri::State<'_, BrowserBridgeState>,
+    action: String,
+    tab_id: Option<i64>,
+) -> Result<serde_json::Value, String> {
+    let allowed = ["get_active_tab", "get_selected_tab", "capture_active_tab", "capture_selected_tab"];
+    if !allowed.contains(&action.as_str()) { return Err("Unsupported browser action.".into()); }
+    let needs_selected = action.ends_with("selected_tab");
+    if needs_selected && tab_id.is_none() { return Err("Choose a browser tab first.".into()); }
+    if !needs_selected && tab_id.is_some() { return Err("An active-tab request must not include a tab ID.".into()); }
+    let id = uuid::Uuid::new_v4().to_string();
+    state.enqueue(serde_json::json!({"id":id,"action":action,"tabId":tab_id}));
+    state.wait_for_result(&id, Duration::from_secs(35))
+}
+
 #[tauri::command]
 fn configure_global_shortcut(app: tauri::AppHandle, shortcut: String, paused: bool) -> Result<(), String> {
     let manager = app.global_shortcut(); manager.unregister_all().map_err(|e| e.to_string())?;
@@ -185,7 +270,8 @@ fn configure_global_shortcut(app: tauri::AppHandle, shortcut: String, paused: bo
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_gemini_api_key, set_gemini_api_key, delete_gemini_api_key, configure_global_shortcut])
+        .manage(BrowserBridgeState::default())
+        .invoke_handler(tauri::generate_handler![get_gemini_api_key, set_gemini_api_key, delete_gemini_api_key, configure_global_shortcut, request_browser_action])
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, event| if event.state() == ShortcutState::Pressed { toggle_composer(app) }).build())

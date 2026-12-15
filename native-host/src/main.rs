@@ -9,7 +9,7 @@ const USER: &str = "browser-bridge-token";
 const BRIDGE: &str = "127.0.0.1:17381";
 
 fn allowed_route(path: &str) -> bool {
-    path == "/browser-context" || path == "/browser-tabs"
+    path == "/browser-context" || path == "/browser-tabs" || path == "/browser-command-poll" || path == "/browser-command-result"
 }
 
 fn read_message(input: &mut impl Read) -> io::Result<Option<Value>> {
@@ -45,9 +45,10 @@ fn forward(value: &Value) -> Result<Value, String> {
         .filter(|p| allowed_route(p))
         .ok_or_else(|| "Bridge route is not allowed".to_string())?;
     let payload = value.get("payload").ok_or_else(|| "Request payload is missing".to_string())?;
-    if payload.get("tabs").and_then(Value::as_array).is_none() {
+    if (path == "/browser-context" || path == "/browser-tabs") && payload.get("tabs").and_then(Value::as_array).is_none() {
         return Err("Request has no tab context".into());
     }
+    if !payload.is_object() { return Err("Request payload must be an object".into()); }
 
     // The secret is stored in the OS credential vault by ScouterBird. It is
     // never sent to the extension or exposed to website JavaScript.
@@ -94,7 +95,7 @@ fn main() {
             Ok(Some(value)) => {
                 let id = value.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
                 let reply = match forward(&value) {
-                    Ok(result) => json!({"id":id,"ok":true,"acknowledged":result.get("acknowledged").and_then(Value::as_bool).unwrap_or(false)}),
+                    Ok(result) => json!({"id":id,"ok":true,"acknowledged":result.get("acknowledged").and_then(Value::as_bool).unwrap_or(false),"result":result}),
                     Err(error) => json!({"id":id,"ok":false,"error":error}),
                 };
                 if write_message(&mut output, &reply).is_err() { break; }
