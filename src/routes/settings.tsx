@@ -109,7 +109,7 @@ function AiTab() {
     <div>
       <div className="grid gap-2">
         {PROVIDERS.map((p) => (
-          <button key={p.id} disabled={!p.ready} onClick={() => { updateSettings({ provider: p.id, { model: "gemini-2.5-flash" } }); setStatus("idle"); }}
+          <button key={p.id} disabled={!p.ready} onClick={() => { updateSettings({ provider: p.id, model: "gemini-2.5-flash" }); setStatus("idle"); }}
             className={cn("flex items-center justify-between rounded-xl border px-4 py-3 text-left disabled:opacity-50", s.provider === p.id ? "border-ring bg-accent" : "border-border")}>
             <span><span className="block text-sm font-medium">{p.name}</span><span className="text-xs text-muted-foreground">{p.sub}</span></span>
             {!p.ready && <span className="text-[11px] text-muted-foreground">Coming later</span>}
