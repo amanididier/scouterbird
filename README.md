@@ -22,3 +22,9 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+## Browser extension
+
+The Chromium extension is in `extension/`. It maintains a live local index of open tabs and only reads page contents after you explicitly request a scan. It can scan the current tab, checked tabs, or up to 40 readable tabs, then attach their source URLs and text to the next ScouterBird composer question when the desktop app is running.
+
+See [extension installation and privacy notes](extension/README.md). A GitHub Actions workflow packages the folder as a ZIP artifact whenever the extension changes on `main`.
