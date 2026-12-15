@@ -66,7 +66,7 @@ function load() {
       if (event.key !== KEY || !event.newValue) return;
       try {
         const p = JSON.parse(event.newValue) as Partial<State>;
-        state = { ...state, settings: { ...DEFAULT_SETTINGS, ...p.settings, shortcuts: { ...DEFAULT_SETTINGS.shortcuts, ...p.settings?.shortcuts } }, conversations: p.conversations ?? [], activeId: p.activeId ?? null };
+        state = { ...state, settings: { ...DEFAULT_SETTINGS, ...p.settings, provider: "gemini", model: p.settings?.provider === "gemini" ? (p.settings.model ?? "gemini-2.5-flash") : "gemini-2.5-flash", shortcuts: { ...DEFAULT_SETTINGS.shortcuts, ...p.settings?.shortcuts } }, conversations: p.conversations ?? [], activeId: p.activeId ?? null };
         listeners.forEach((listener) => listener());
       } catch { /* ignore invalid cross-window state */ }
     });
