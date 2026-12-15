@@ -12,6 +12,7 @@ const LOVABLE_ENDPOINT: &str = "https://id-preview--4726f3a5-fdb6-40f4-9301-32b8
 #[derive(Clone, Serialize, Deserialize)]
 struct ChatMessage { role: String, content: String }
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct StreamEvent { request_id: String, chunk: Option<String>, done: bool, error: Option<String> }
 #[derive(Deserialize)]
 struct BridgeRequest { token: String, payload: serde_json::Value }
@@ -95,6 +96,13 @@ fn start_browser_bridge(app: tauri::AppHandle, token: String) {
         for stream in listener.incoming().flatten() { serve_bridge(stream, &app, &token); }
     });
 }
+#[tauri::command]
+fn set_composer_visible(app: tauri::AppHandle, visible: bool) -> Result<(), String> {
+    let win = app.get_webview_window("composer").ok_or("Composer window not found")?;
+    if visible { win.show().map_err(|e| e.to_string())?; win.set_focus().map_err(|e| e.to_string())?; }
+    else { win.hide().map_err(|e| e.to_string())?; }
+    Ok(())
+}
 fn toggle_composer(app: &tauri::AppHandle) {
     let Some(win) = app.get_webview_window("composer") else { return };
     if win.is_visible().unwrap_or(false) {
@@ -122,7 +130,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new()
             .with_handler(|app, _s, ev| if ev.state() == ShortcutState::Pressed { toggle_composer(app) })
             .build())
-        .invoke_handler(tauri::generate_handler![set_gemini_api_key, get_gemini_api_key, delete_gemini_api_key, lovable_chat])
+        .invoke_handler(tauri::generate_handler![set_gemini_api_key, get_gemini_api_key, delete_gemini_api_key, lovable_chat, set_composer_visible])
         .setup(|app| {
             app.global_shortcut().register("Ctrl+Space".parse::<Shortcut>()?)?;
             if let Ok(token) = ensure_bridge_token() { start_browser_bridge(app.handle().clone(), token); }
