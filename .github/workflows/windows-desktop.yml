@@ -56,6 +56,33 @@ jobs:
       - name: Generate Tauri platform icons
         run: bun run tauri icon public/favicon.svg
 
+      - name: Prepare extension icons for Chromium integration tests
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force extension/icons | Out-Null
+          Add-Type -AssemblyName System.Drawing
+          $source = [System.Drawing.Image]::FromFile((Resolve-Path "src-tauri/icons/128x128.png"))
+          try {
+            foreach ($size in @(16, 32, 48, 128)) {
+              $bitmap = New-Object System.Drawing.Bitmap($size, $size)
+              try {
+                $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+                $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+                $graphics.DrawImage($source, 0, 0, $size, $size)
+                $bitmap.Save((Join-Path (Resolve-Path "extension/icons") "$size.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+                $graphics.Dispose()
+              } finally { $bitmap.Dispose() }
+            }
+          } finally { $source.Dispose() }
+
+      - name: Install Chromium integration test runner
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install chromium
+
+      - name: Run real Chromium extension integration tests
+        run: node scripts/browser-extension.e2e.mjs
+
       - name: Test durable desktop browser bridge
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
