@@ -4,7 +4,7 @@ const MAX_PAGE_TEXT = 26000;
 function readableTab(tab){return Boolean(tab?.id && /^https?:\/\//i.test(tab.url||""));}
 async function syncOpenTabs(){
  const tabs=await chrome.tabs.query({});
- const snapshot=tabs.filter(readableTab).map(tab=>({id:tab.id,windowId:tab.windowId,title:tab.title||tab.url||"Untitled tab",url:tab.url,favIconUrl:tab.favIconUrl||"",active:Boolean(tab.active),pinned:Boolean(tab.pinned),lastAccessed:tab.lastAccessed||Date.now(),updatedAt:Date.now()}));
+ const snapshot=tabs.filter(readableTab).map(tab=>({id:tab.id,windowId:tab.windowId,title:tab.title||tab.url||"Untitled tab",url:tab.url,favIconUrl:tab.favIconUrl||"",active:Boolean(tab.active),pinned:Boolean(tab.pinned),lastAccessed:tab.lastAccessed||Date.now()}));
  await chrome.storage.local.set({[TAB_KEY]:snapshot}); return snapshot;
 }
 chrome.runtime.onInstalled.addListener(async()=>{await syncOpenTabs();try{chrome.contextMenus.create({id:"scouterbird-ask-selection",title:"Ask ScouterBird about this selection",contexts:["selection"]});}catch{}});
