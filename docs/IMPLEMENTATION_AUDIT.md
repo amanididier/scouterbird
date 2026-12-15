@@ -19,6 +19,8 @@ The changes are source-level implementation only. They have not yet been compile
 - Static prerender routes are configured for the main app, history and settings.
 - Separate composer window renders a composer-only surface.
 - Native shortcut toggles the floating composer and broadcasts visibility to the webview.
+- Floating window resizes to the visible composer/response content and remains anchored to its current monitor.
+- Launch-at-startup toggle is connected to the native autostart plugin.
 - Shortcut settings are sent to the native global shortcut manager.
 - Composer open/close and history continuation invoke the native overlay.
 - Cross-window localStorage state events synchronize settings, conversations and active conversation.
@@ -65,7 +67,7 @@ The changes are source-level implementation only. They have not yet been compile
 8. Scanned-PDF OCR is not included; PDF.js extracts selectable text only.
 9. Universal insertion into arbitrary application fields is not implemented. The current Insert action copies text for manual paste.
 10. Conversation/settings persistence still uses webview localStorage, not SQLite.
-11. Launch-at-startup UI is not yet fully connected to native autostart settings.
+11. Launch-at-startup is wired to the native autostart plugin but still needs platform smoke testing.
 12. OpenAI-compatible BYOK is still disabled.
 13. Voice input is not implemented.
 14. Native multi-monitor, focus restoration, shortcut conflict behavior and tray interactions require real platform testing.
