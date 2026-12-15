@@ -8,7 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "@tauri-apps/api/core";
 import { LogoMark } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
-import { getState, matchShortcut, openComposer, newConversation, uid, useStore, writeMessages, type Message } from "@/lib/store";
+import { getState, matchShortcut, openComposer, newConversation, uid, updateSettings, useStore, writeMessages, type Message } from "@/lib/store";
 import { streamDemo } from "@/lib/demo";
 import { streamAI } from "@/lib/ai";
 
@@ -110,7 +110,14 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight }); }, [live?.content, conv?.messages.length]);
 
   async function run(history: Message[]) {
-    const s = getState().settings;
+    const currentSettings = getState().settings;
+    const desktopGemini = isTauri() && currentSettings.provider !== "demo";
+    const s = desktopGemini
+      ? { ...currentSettings, provider: "gemini" as const, model: "gemini-3.8-flash" }
+      : currentSettings;
+    if (desktopGemini && (currentSettings.provider !== "gemini" || currentSettings.model !== "gemini-3.8-flash")) {
+      updateSettings({ provider: "gemini", model: "gemini-3.8-flash" });
+    }
     const isDemo = s.provider === "demo";
     const orderedContext = [...ctx].sort((a, b) => (a.kind === "browser" ? 0 : a.kind === "tab-list" ? 1 : a.kind === "selection" ? 2 : 3) - (b.kind === "browser" ? 0 : b.kind === "tab-list" ? 1 : b.kind === "selection" ? 2 : 3));
     let contextRemaining = 56000;
