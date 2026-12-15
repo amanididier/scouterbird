@@ -19,7 +19,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y imagemagick
           mkdir -p extension/icons
-          for size in 16 32 48 128; do convert -background none public/favicon.svg -resize ${size}x${size} extension/icons/${size}.png; done
+          for size in 16 32 48 128; do convert -background none public/favicon.svg -resize ${size}x${size} -gravity center -extent ${size}x${size} extension/icons/${size}.png; done
       - name: Validate manifest and scripts
         run: |
           python -m json.tool extension/manifest.json > /dev/null
@@ -35,9 +35,18 @@ jobs:
           assert "nativeMessaging" in m["permissions"]
           assert m.get("key"), "A stable extension key is required for native messaging"
           assert "host_permissions" not in m, "Extension must not call the localhost bridge directly"
+          import struct
           for size in ("16","32","48","128"):
-              assert (Path("extension/icons") / f"{size}.png").is_file()
-          print("Background-only extension and generated brand icons validated.")
+              icon=Path("extension/icons") / f"{size}.png"
+              assert icon.is_file(), f"Missing {size}px icon"
+              with icon.open("rb") as f:
+                  header=f.read(24)
+              assert header[:8] == b"\\x89PNG\\r\\n\\x1a\\n", f"{icon} is not a PNG"
+              width,height=struct.unpack(">II",header[16:24])
+              assert (width,height)==(int(size),int(size)), f"{icon} has unexpected dimensions: {width}x{height}"
+          assert not any(Path("extension").glob("popup.*")), "Unused popup UI must not ship"
+          assert "side_panel" not in m, "The extension must not register a side panel"
+          print("MV3 manifest, service worker, no-popup/no-side-panel UI, scripts, and exact brand icon sizes validated.")
           PY
       - name: Package install-ready extension
         run: cd extension && zip -r ../scouterbird-browser-extension.zip .
