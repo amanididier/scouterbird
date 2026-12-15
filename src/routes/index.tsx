@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { getVersion, isTauri } from "@tauri-apps/api/app";
+import { getVersion } from "@tauri-apps/api/app";
+import { isTauri } from "@tauri-apps/api/core";
 import { ArrowRight, Check, Keyboard, Plug, ShieldCheck, Sparkles } from "lucide-react";
 import { LogoMark } from "@/components/brand/Logo";
 import { openComposer, updateSettings, useStore } from "@/lib/store";
@@ -78,6 +79,7 @@ function Overview() {
   const s = useStore((x) => x.settings);
   const [update, setUpdate] = useState<{ version: string; url: string } | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateChecked, setUpdateChecked] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -89,6 +91,7 @@ function Overview() {
           headers: { Accept: "application/vnd.github+json" },
         });
         if (!response.ok) return;
+        if (active) setUpdateChecked(true);
         const release = await response.json() as { tag_name?: string; html_url?: string; draft?: boolean; prerelease?: boolean };
         const latest = (release.tag_name ?? "").replace(/^v/, "");
         const currentParts = installed.split(".").map(Number);
@@ -118,7 +121,7 @@ function Overview() {
             <span className="h-1.5 w-1.5 rounded-full bg-link" /> Update available · {update.version} <ArrowRight className="h-3 w-3" />
           </a>
         ) : (
-          <span className="text-xs text-muted-foreground">{checkingUpdate ? "Checking for updates…" : "You're up to date"}</span>
+          <span className="text-xs text-muted-foreground">{checkingUpdate ? "Checking for updates…" : updateChecked ? "You're up to date" : "Update check unavailable"}</span>
         )}
       </div>
       <p className="mt-1 text-sm text-muted-foreground">ScouterBird is ready. Press <kbd className="rounded border border-border px-1.5 py-0.5 text-xs">{s.shortcuts.open}</kbd> anywhere to summon it.</p>
