@@ -2,13 +2,17 @@
 
 The Chromium extension keeps a live index of your open HTTP/HTTPS tabs. It updates when tabs open, close, change URL/title, or become active, and syncs metadata-only titles and URLs to the running desktop app at startup, on tab changes, and every minute. Page contents are not collected in the background.
 
-## Install for development
+## Install from the GitHub Actions download
 
-1. Open `chrome://extensions` (or `edge://extensions`).
-2. Enable Developer mode.
-3. Choose **Load unpacked** and select this `extension/` folder.
-4. Open ScouterBird desktop first so its local browser-context bridge is running.
-5. Open the extension popup and choose **Allow all websites** to grant optional page access, or grant access one site at a time when scanning the current tab.
+1. Open the latest successful **Package ScouterBird browser extension** run in the repository's Actions tab.
+2. Download the artifact named **scouterbird-browser-extension**. GitHub downloads it as a ZIP file.
+3. Extract that ZIP once. The extracted folder must contain `manifest.json`, `background.js`, `content.js`, `popup.html`, `popup.css`, and `popup.js` directly inside it.
+4. Open `chrome://extensions` (or `edge://extensions`).
+5. Enable **Developer mode**, choose **Load unpacked**, and select that exact extracted folder—the one where `manifest.json` is visible. Do not select its parent folder, a Windows app folder, or the ZIP file.
+6. Open ScouterBird desktop first so its local browser-context bridge is running.
+7. Open the extension popup and choose **Allow all websites** to grant optional page access, or grant access one site at a time when scanning the current tab.
+
+If Chrome says the manifest is missing, the selected folder is one level too high or is not the browser extension folder. Open folders until you can see `manifest.json`, then select that folder.
 
 ## Use it
 
