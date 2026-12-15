@@ -537,5 +537,29 @@ mod browser_bridge_tests {
         assert_eq!(calls.get(), 1);
         let _ = std::fs::remove_file(path);
     }
+
+    #[test]
+    fn browser_commands_are_leased_only_to_the_target_browser_instance() {
+        let path = temp_path("target");
+        let state = BrowserBridgeState::new(path.clone()).unwrap();
+        state.enqueue(json!({
+            "id":"targeted-command","action":"get_active_tab","attempts":0,
+            "leaseUntil":0,"targetClientId":"chrome-profile-a"
+        })).unwrap();
+        assert!(state.lease_next("edge-profile-b", 100).unwrap().is_none());
+        assert_eq!(state.lease_next("chrome-profile-a", 100).unwrap().unwrap()["id"], "targeted-command");
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn desktop_restart_generates_a_new_session_for_browser_resynchronization() {
+        let path = temp_path("session");
+        let first = BrowserBridgeState::new(path.clone()).unwrap();
+        let first_session = first.session_id().to_string();
+        drop(first);
+        let restarted = BrowserBridgeState::new(path.clone()).unwrap();
+        assert_ne!(first_session, restarted.session_id());
+        let _ = std::fs::remove_file(path);
+    }
 }
 
