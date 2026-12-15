@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUp, ChevronDown, ChevronUp, ClipboardPaste, Copy, FileText, Mic, Paperclip, Plus, RotateCcw, Square, TextCursorInput, X } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, ChevronUp, ClipboardPaste, Copy, FileText, Paperclip, Plus, RotateCcw, Square, X } from "lucide-react";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
@@ -29,8 +29,9 @@ async function* streamLovable(messages: Message[], context: string, signal: Abor
   }
 }
 
-export function Composer() {
-  const open = useStore((s) => s.composerOpen);
+export function Composer({ forceOpen = false }: { forceOpen?: boolean }) {
+  const storeOpen = useStore((s) => s.composerOpen);
+  const open = forceOpen || storeOpen;
   const settings = useStore((s) => s.settings);
   const activeId = useStore((s) => s.activeId);
   const conv = useStore((s) => s.conversations.find((c) => c.id === s.activeId));
@@ -41,6 +42,7 @@ export function Composer() {
   const [ctx, setCtx] = useState<Ctx[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [think, setThink] = useState(false);
   const [live, setLive] = useState<Message | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -49,13 +51,12 @@ export function Composer() {
 
   const messages = [...(conv?.messages ?? []), ...(live ? [live] : [])];
   const hasResponse = messages.length > 0;
-  const expanded = text.includes("\n") || text.length > 60 || ctx.length > 0;
+  const expanded = text.includes("\n") || text.length > 72 || ctx.length > 0;
 
-  // Global keyboard handling (in the desktop app the open shortcut is registered system-wide by Tauri).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = getState().settings;
-      if (s.shortcutsPaused) return;
+      if (s.shortcutsPaused || forceOpen) return;
       if (matchShortcut(e, s.shortcuts.open)) { e.preventDefault(); openComposer(!getState().composerOpen); return; }
       if (!getState().composerOpen) return;
       if (matchShortcut(e, s.shortcuts.close)) { e.preventDefault(); openComposer(false); }
@@ -69,21 +70,22 @@ export function Composer() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [forceOpen]);
 
   useEffect(() => { if (open) requestAnimationFrame(() => taRef.current?.focus()); }, [open]);
   useEffect(() => {
     const ta = taRef.current;
     if (!ta) return;
     ta.style.height = "auto";
-    ta.style.height = `${Math.min(ta.scrollHeight, 200)}px`;
+    ta.style.height = `${Math.min(ta.scrollHeight, 180)}px`;
   }, [text, open]);
-  useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight }); }, [live?.content, conv?.messages.length]);
+  useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" }); }, [live?.content, conv?.messages.length]);
 
   async function run(history: Message[]) {
     const s = getState().settings;
     const isDemo = s.provider === "demo";
-    const context = ctx.map((c) => `[${c.label}]\n${c.text}`).join("\n\n");
+    const sharedContext = ctx.map((c) => `[${c.label}]\n${c.text}`).join("\n\n");
+    const context = [think ? "Response mode: Think carefully through the problem before answering. Be accurate and explain the reasoning clearly." : "", sharedContext].filter(Boolean).join("\n\n");
     const ac = new AbortController();
     abortRef.current = ac;
     const draft: Message = { id: uid(), role: "assistant", content: "", ...(isDemo ? { demo: true, model: "Demo provider" } : { model: s.model }) };
@@ -117,10 +119,10 @@ export function Composer() {
   }
 
   function send() {
-    const t = text.trim();
-    if (!t || streaming) return;
+    const value = text.trim();
+    if (!value || streaming) return;
     setText("");
-    void run([...(conv?.messages ?? []), { id: uid(), role: "user", content: t }]);
+    void run([...(conv?.messages ?? []), { id: uid(), role: "user", content: value }]);
   }
 
   function regenerate() {
@@ -130,33 +132,36 @@ export function Composer() {
   }
 
   async function onFiles(files: FileList | null) {
-    for (const f of Array.from(files ?? [])) {
-      const textual = f.type.startsWith("text/") || /\.(md|txt|csv|json|ts|tsx|js|py|html|css)$/i.test(f.name);
-      if (!textual) { toast.error(`${f.name}: images and PDFs are read by the desktop app; the web preview accepts text files.`); continue; }
-      if (f.size > MAX_FILE) { toast.error(`${f.name} is larger than 200 KB`); continue; }
-      const body = await f.text();
-      setCtx((c) => [...c, { id: uid(), label: f.name, text: body, kind: "file" }]);
+    for (const file of Array.from(files ?? [])) {
+      const textual = file.type.startsWith("text/") || /\.(md|txt|csv|json|ts|tsx|js|py|html|css)$/i.test(file.name);
+      if (!textual) { toast.error(`${file.name}: this composer currently accepts text-based files only.`); continue; }
+      if (file.size > MAX_FILE) { toast.error(`${file.name} is larger than 200 KB`); continue; }
+      setCtx((items) => [...items, { id: uid(), label: file.name, text: awaitFileText(file), kind: "file" }]);
     }
+  }
+
+  async function awaitFileText(file: File) {
+    return file.text();
   }
 
   async function pasteSelection() {
     if (!settings.selectedText) { toast.error("Selected-text capture is off in Context permissions."); return; }
     try {
-      const t = await navigator.clipboard.readText();
-      if (!t.trim()) { toast.message("Clipboard is empty — copy the text you selected first."); return; }
-      setCtx((c) => [...c, { id: uid(), label: "Selected text", text: t.slice(0, 20000), kind: "selection" }]);
+      const value = await navigator.clipboard.readText();
+      if (!value.trim()) { toast.message("Clipboard is empty — copy the text you selected first."); return; }
+      setCtx((items) => [...items, { id: uid(), label: "Selected text", text: value.slice(0, 20000), kind: "selection" }]);
     } catch {
       toast.error("Clipboard access was not allowed.");
     }
   }
 
-  async function copy(t: string, msg = "Copied") {
-    await navigator.clipboard.writeText(t);
-    toast.success(msg);
+  async function copy(value: string, message = "Copied") {
+    await navigator.clipboard.writeText(value);
+    toast.success(message);
   }
 
-  const align = settings.position === "bottom-left" ? "left-6" : settings.position === "bottom-right" ? "right-6" : "left-1/2 -translate-x-1/2";
-  const anim = reduce ? {} : { initial: { opacity: 0, y: 16, scale: 0.98 }, animate: { opacity: 1, y: 0, scale: 1 }, exit: { opacity: 0, y: 12, scale: 0.98 }, transition: { type: "spring" as const, stiffness: 420, damping: 34 } };
+  const width = forceOpen ? "min(680px, calc(100vw - 32px))" : settings.composerWidth;
+  const anim = reduce ? {} : { initial: { opacity: 0, y: 12, scale: 0.985 }, animate: { opacity: 1, y: 0, scale: 1 }, exit: { opacity: 0, y: 8, scale: 0.99 }, transition: { type: "spring" as const, stiffness: 420, damping: 36 } };
 
   return (
     <AnimatePresence>
@@ -165,92 +170,100 @@ export function Composer() {
           {...anim}
           role="dialog"
           aria-label="ScouterBird composer"
-          className={cn("fixed bottom-6 z-50 flex max-w-[calc(100vw-2rem)] flex-col justify-end gap-2", align)}
-          style={{ width: settings.composerWidth }}
+          data-scouterbird-composer
+          className={cn("fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-24px)] -translate-x-1/2 flex-col justify-end gap-3", forceOpen && "bottom-0 max-w-full")}
+          style={{ width }}
         >
           {hasResponse && (
-            <motion.div layout={!reduce} className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-composer">
-              <div className="flex items-center justify-between border-b border-border px-4 py-2 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-2"><LogoMark className="h-4 w-4 text-foreground" />{conv?.title ?? "New conversation"}</span>
-                <span className="flex items-center gap-1">
+            <motion.section layout={!reduce} className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-composer">
+              <header className="flex items-center justify-between border-b border-border/70 px-4 py-2.5">
+                <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
+                  <LogoMark className="h-4 w-4 shrink-0 text-foreground" />
+                  <span className="truncate">{conv?.title ?? "New conversation"}</span>
+                  {streaming && <span className="ml-1 h-1.5 w-1.5 animate-pulse rounded-full bg-link" />}
+                </div>
+                <div className="flex items-center gap-1">
                   <button aria-label="New conversation" className="icon-btn" onClick={() => newConversation()}><Plus className="h-3.5 w-3.5" /></button>
-                  <button aria-label={collapsed ? "Expand response" : "Collapse response"} className="icon-btn" onClick={() => setCollapsed((c) => !c)}>
+                  <button aria-label={collapsed ? "Expand response" : "Collapse response"} className="icon-btn" onClick={() => setCollapsed((value) => !value)}>
                     {collapsed ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                   </button>
-                  <button aria-label="Close composer" className="icon-btn" onClick={() => openComposer(false)}><X className="h-3.5 w-3.5" /></button>
-                </span>
-              </div>
+                  {!forceOpen && <button aria-label="Close composer" className="icon-btn" onClick={() => openComposer(false)}><X className="h-3.5 w-3.5" /></button>}
+                </div>
+              </header>
               {!collapsed && (
-                <div ref={scrollRef} className="max-h-[52vh] space-y-4 overflow-y-auto px-4 py-4">
-                  {messages.map((m, i) => (
-                    <div key={m.id} className={m.role === "user" ? "flex justify-end" : ""}>
-                      {m.role === "user" ? (
-                        <div className="max-w-[85%] rounded-2xl bg-secondary px-3.5 py-2 text-sm whitespace-pre-wrap">{m.content}</div>
+                <div ref={scrollRef} className="max-h-[48vh] space-y-5 overflow-y-auto px-5 py-4">
+                  {messages.map((message, index) => (
+                    <div key={message.id} className={message.role === "user" ? "flex justify-end" : ""}>
+                      {message.role === "user" ? (
+                        <div className="max-w-[86%] whitespace-pre-wrap rounded-2xl bg-secondary px-3.5 py-2.5 text-sm leading-relaxed">{message.content}</div>
                       ) : (
                         <div>
-                          {m.demo && <span className="mb-1.5 inline-block rounded-full border border-border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Simulated demo response</span>}
-                          <div className={cn("prose-sb text-sm", m.error && "text-destructive")}>
-                            {m.content ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown> : <ThinkingDots />}
+                          {message.demo && <span className="mb-2 inline-block rounded-full border border-border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Simulated demo response</span>}
+                          <div className={cn("prose-sb text-sm leading-relaxed", message.error && "text-destructive")}>
+                            {message.content ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown> : <ThinkingDots />}
                           </div>
-                          {m.content && !(streaming && m === live) && !m.error && (
+                          {message.content && !(streaming && message === live) && !message.error && (
                             <div className="mt-2 flex items-center gap-1 text-muted-foreground">
-                              <button className="chip-btn" onClick={() => void copy(m.content)}><Copy className="h-3 w-3" />Copy</button>
-                              <button className="chip-btn" onClick={() => void copy(m.content, "Copied — paste into your app with Ctrl+V")}><TextCursorInput className="h-3 w-3" />Insert</button>
-                              {i === messages.length - 1 && <button className="chip-btn" onClick={regenerate}><RotateCcw className="h-3 w-3" />Regenerate</button>}
-                              <span className="ml-auto text-[11px]">{m.model}</span>
+                              <button className="chip-btn" onClick={() => void copy(message.content)}><Copy className="h-3 w-3" />Copy</button>
+                              <button className="chip-btn" onClick={() => void copy(message.content, "Copied — paste into your app with Ctrl+V")}><ClipboardPaste className="h-3 w-3" />Copy for paste</button>
+                              {index === messages.length - 1 && <button className="chip-btn" onClick={regenerate}><RotateCcw className="h-3 w-3" />Regenerate</button>}
+                              <span className="ml-auto text-[11px]">{message.model}</span>
                             </div>
                           )}
-                          {m.error && i === messages.length - 1 && <button className="chip-btn mt-2" onClick={regenerate}><RotateCcw className="h-3 w-3" />Try again</button>}
+                          {message.error && index === messages.length - 1 && <button className="chip-btn mt-2" onClick={regenerate}><RotateCcw className="h-3 w-3" />Try again</button>}
                         </div>
                       )}
                     </div>
                   ))}
                 </div>
               )}
-            </motion.div>
+            </motion.section>
           )}
 
-          <motion.div layout={!reduce} className="rounded-[22px] border border-border bg-card shadow-composer">
+          <motion.section layout={!reduce} className="rounded-[26px] border border-border/80 bg-card shadow-composer">
             {ctx.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 px-3 pt-3">
-                {ctx.map((c) => (
-                  <span key={c.id} className="inline-flex max-w-[220px] items-center gap-1.5 rounded-lg border border-accent-line bg-accent px-2 py-1 text-xs text-accent-foreground" title={c.text.slice(0, 400)}>
-                    {c.kind === "file" ? <FileText className="h-3 w-3 shrink-0" /> : <ClipboardPaste className="h-3 w-3 shrink-0" />}
-                    <span className="truncate">{c.label}</span>
-                    <button aria-label={`Remove ${c.label}`} onClick={() => setCtx((x) => x.filter((y) => y.id !== c.id))}><X className="h-3 w-3" /></button>
+              <div className="flex flex-wrap gap-2 px-4 pt-3">
+                {ctx.map((item) => (
+                  <span key={item.id} className="inline-flex max-w-[220px] items-center gap-1.5 rounded-full border border-accent-line bg-accent px-2.5 py-1 text-xs text-accent-foreground" title={item.text.slice(0, 400)}>
+                    {item.kind === "file" ? <FileText className="h-3 w-3 shrink-0" /> : <ClipboardPaste className="h-3 w-3 shrink-0" />}
+                    <span className="truncate">{item.label}</span>
+                    <button aria-label={`Remove ${item.label}`} onClick={() => setCtx((items) => items.filter((entry) => entry.id !== item.id))}><X className="h-3 w-3" /></button>
                   </span>
                 ))}
-                <span className="self-center text-[11px] text-muted-foreground">Shared with the AI when you send</span>
               </div>
             )}
-            <div className={cn("flex gap-1.5 px-2.5", expanded ? "flex-col py-2.5" : "items-center py-2.5")}>
-              <textarea
-                ref={taRef}
-                rows={1}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
-                placeholder="Ask anything..."
-                aria-label="Ask anything"
-                className={cn("min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2.5 text-[15px] leading-5 outline-hidden placeholder:text-muted-foreground", !expanded && "order-2")}
-              />
-              <div className={cn("flex items-center gap-0.5", expanded ? "justify-between" : "contents")}>
-                <div className={cn("flex items-center gap-0.5", !expanded && "order-1")}>
-                  <button aria-label="Add selected text from clipboard" className="icon-btn h-9 w-9" onClick={() => void pasteSelection()}><Plus className="h-[18px] w-[18px]" /></button>
-                </div>
-                <div className={cn("flex items-center gap-0.5", !expanded && "order-3")}>
-                  <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
-                  <button aria-label="Attach file" className="icon-btn h-9 w-9" onClick={() => fileRef.current?.click()}><Paperclip className="h-[18px] w-[18px]" /></button>
-                  <button aria-label="Voice input" className="icon-btn h-9 w-9" onClick={() => toast.message("Voice input arrives in a later release.")}><Mic className="h-[18px] w-[18px]" /></button>
-                  {streaming ? (
-                    <button aria-label="Stop" className="send-btn" onClick={() => abortRef.current?.abort()}><Square className="h-3.5 w-3.5 fill-current" /></button>
-                  ) : (
-                    <button aria-label="Send" className="send-btn" disabled={!text.trim()} onClick={send}><ArrowUp className="h-[18px] w-[18px]" /></button>
-                  )}
-                </div>
+            <textarea
+              ref={taRef}
+              rows={1}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); send(); } }}
+              placeholder="Ask anything"
+              aria-label="Ask ScouterBird anything"
+              className="block max-h-[180px] min-h-[54px] w-full resize-none bg-transparent px-5 pb-2 pt-4 text-[15px] leading-6 outline-none placeholder:text-muted-foreground/80"
+            />
+            <div className="flex items-center justify-between px-3 pb-3">
+              <div className="flex items-center gap-1.5">
+                <input ref={fileRef} type="file" multiple hidden onChange={(event) => { void onFiles(event.target.files); event.target.value = ""; }} />
+                <button aria-label="Add context from clipboard" title="Add selected text" className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition hover:bg-secondary hover:text-foreground" onClick={() => void pasteSelection()}>
+                  <Plus className="h-5 w-5" />
+                </button>
+                <button aria-label="Think mode" aria-pressed={think} title="Think mode" onClick={() => setThink((value) => !value)} className={cn("inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition", think ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}>
+                  <span className="text-sm">✳</span>Think {think && <Check className="h-3 w-3" />}
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button aria-label="Attach file" title="Attach text file" className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition hover:bg-secondary hover:text-foreground" onClick={() => fileRef.current?.click()}>
+                  <Paperclip className="h-[18px] w-[18px]" />
+                </button>
+                {streaming ? (
+                  <button aria-label="Stop generating" title="Stop" className="flex h-9 w-9 items-center justify-center rounded-full bg-foreground text-background transition hover:opacity-80" onClick={() => abortRef.current?.abort()}><Square className="h-3.5 w-3.5 fill-current" /></button>
+                ) : (
+                  <button aria-label="Send message" title="Send message" disabled={!text.trim()} onClick={send} className="flex h-9 w-9 items-center justify-center rounded-full bg-link text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"><ArrowUp className="h-[18px] w-[18px]" /></button>
+                )}
               </div>
             </div>
-          </motion.div>
+          </motion.section>
           {settings.provider === "demo" && <p className="text-center text-[11px] text-muted-foreground">Demo mode — responses are simulated</p>}
         </motion.div>
       )}
@@ -261,7 +274,7 @@ export function Composer() {
 function ThinkingDots() {
   return (
     <span className="inline-flex gap-1 py-1" aria-label="Thinking">
-      {[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-pulse rounded-full bg-muted-foreground" style={{ animationDelay: `${i * 150}ms` }} />)}
+      {[0, 1, 2].map((index) => <span key={index} className="h-1.5 w-1.5 animate-pulse rounded-full bg-muted-foreground" style={{ animationDelay: `${index * 150}ms` }} />)}
     </span>
   );
 }
