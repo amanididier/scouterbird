@@ -46,7 +46,25 @@
     const close=document.createElement("button");close.textContent="Clear highlights";close.addEventListener("click",()=>{if(timer)clearInterval(timer);clearMarks();});rail.append(close);
     document.documentElement.append(rail);
   }
-  function scan(goal){clearMarks();installStyle();const candidates=[...document.querySelectorAll("p,li,blockquote,h1,h2,h3,h4,td,figcaption")].filter(el=>{const r=el.getBoundingClientRect();const t=clean(el.innerText);return t.length>55&&t.length<1800&&r.width>0&&r.height>0&&!el.closest("nav,footer,header,aside,[role=navigation]");});const scored=candidates.map(el=>({element:el,text:clean(el.innerText),score:relevance(el.innerText,goal)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,35);scored.forEach(x=>{x.color=colorFor(x.score);markParagraph(x.element,x.color);});marked=scored;showRail(scored);const context={title:document.title,url:location.href,text:scored.slice(0,24).map(x=>'['+x.score+'% '+x.color.toUpperCase()+'] '+x.text).join("\n\n"),passages:scored.slice(0,24).map(x=>({text:x.text,relevance:x.score,color:x.color})),pageText:clean(document.body.innerText).slice(0,26000)};return context;}
+  function scan(goal){
+    clearMarks();installStyle();
+    const candidates=[...document.querySelectorAll("p,li,blockquote,h1,h2,h3,h4,td,figcaption")].filter(el=>{
+      const r=el.getBoundingClientRect();const t=clean(el.innerText);
+      return t.length>55&&t.length<1800&&r.width>0&&r.height>0&&!el.closest("nav,footer,header,aside,[role=navigation]");
+    });
+    const scored=candidates.map(el=>({element:el,text:clean(el.innerText),score:relevance(el.innerText,goal)})).sort((a,b)=>b.score-a.score).slice(0,50);
+    scored.forEach(x=>{x.color=colorFor(x.score);if(x.score>0)markParagraph(x.element,x.color);});
+    marked=scored;
+    const visible=scored.filter(x=>x.score>0);
+    showRail(visible);
+    const context={
+      title:document.title,url:location.href,
+      text:visible.slice(0,24).map(x=>'['+x.score+'% '+x.color.toUpperCase()+'] '+x.text).join("\n\n"),
+      passages:scored.slice(0,24).map(x=>({text:x.text,relevance:x.score,color:x.color})),
+      pageText:clean(document.body.innerText).slice(0,26000)
+    };
+    return context;
+  }
   chrome.runtime.onMessage.addListener((msg,_sender,sendResponse)=>{
     if(msg?.type==="SCOUTER_SCAN"){try{sendResponse({context:scan(msg.goal)});}catch(e){sendResponse({error:String(e)});}return true;}
     if(msg?.type==="SCOUTER_APPLY_SCORES"){
@@ -54,10 +72,13 @@
         for(const score of (msg.scores||[])){
           const item=marked.find(x=>x.text===score.text);if(!item)continue;
           item.score=Math.max(0,Math.min(100,Number(score.relevance)||0));item.color=colorFor(item.score);item.reason=score.reason||"";
-          item.element.querySelectorAll('mark[data-scout-bird]').forEach(m=>{m.style.backgroundColor=COLORS[item.color];});
+          const existing=item.element.querySelectorAll('mark[data-scout-bird]');
+          if(item.score>0&&existing.length){existing.forEach(m=>{m.style.backgroundColor=COLORS[item.color];});}
+          else if(item.score>0){markParagraph(item.element,item.color);}
+          else{existing.forEach(m=>{const parent=m.parentNode;if(parent){parent.replaceChild(document.createTextNode(m.textContent||""),m);parent.normalize();}});}
         }
-        showRail(marked);
-        sendResponse({context:{title:document.title,url:location.href,text:marked.map(x=>'['+x.score+'% '+x.color.toUpperCase()+'] '+x.text).join("\n\n"),passages:marked.map(x=>({text:x.text,relevance:x.score,color:x.color,reason:x.reason||""})),pageText:clean(document.body.innerText).slice(0,26000)}});
+        const visible=marked.filter(x=>x.score>0);showRail(visible);
+        sendResponse({context:{title:document.title,url:location.href,text:visible.map(x=>'['+x.score+'% '+x.color.toUpperCase()+'] '+x.text).join("\n\n"),passages:visible.map(x=>({text:x.text,relevance:x.score,color:x.color,reason:x.reason||""})),pageText:clean(document.body.innerText).slice(0,26000)}});
       }catch(e){sendResponse({error:String(e)});}
       return true;
     }
