@@ -62,7 +62,18 @@ jobs:
       - name: Generate ScouterBird application icons
         run: bunx tauri icon public/favicon.svg
       - name: Build Tauri desktop application
-        run: bunx tauri build --target ${{ matrix.target }}
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if bunx tauri build --target ${{ matrix.target }}; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "Tauri bundling failed on attempt $attempt; retrying after cleanup delay."
+              sleep 12
+            fi
+          done
+          exit 1
       - name: Prepare easy-to-find release package
         shell: bash
         run: |
