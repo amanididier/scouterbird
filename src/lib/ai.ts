@@ -33,14 +33,16 @@ async function* streamGemini(input: ChatInput): AsyncGenerator<string> {
   const key = await invoke<string | null>("get_gemini_api_key");
   if (!key) throw new Error("Add your Gemini API key in Settings → AI provider first.");
   const model = input.model || "gemini-3.8-flash";
-  const contents = input.messages.map((m) => ({
+  const contents: { role: "model" | "user"; parts: { text: string }[] }[] = input.messages.map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
     parts: [{ text: m.content }],
   }));
   if (input.context) {
     const lastUser = contents.map((m) => m.role).lastIndexOf("user");
-    if (lastUser >= 0) {
-      contents[lastUser].parts[0].text += "\n\n<browser_context>\n" + input.context + "\n</browser_context>";
+    const target = lastUser >= 0 ? contents[lastUser] : undefined;
+    const targetPart = target?.parts[0];
+    if (targetPart) {
+      targetPart.text += "\n\n<browser_context>\n" + input.context + "\n</browser_context>";
     }
   }
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
