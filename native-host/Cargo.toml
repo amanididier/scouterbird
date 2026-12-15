@@ -1,0 +1,8 @@
+[package]
+name = "scouterbird-native-host"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+dirs = "6"
+serde_json = "1"
