@@ -56,7 +56,7 @@ async function* streamLovable(input: ChatInput): AsyncGenerator<string> {
   const endpoint = import.meta.env.VITE_SCOUTERBIRD_LOVABLE_API_URL || "/api/chat";
   const response = await fetch(endpoint, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-goog-api-key": key },
+    headers: { "content-type": "application/json" },
     body: JSON.stringify({
       messages: input.messages.map(({ role, content }) => ({ role, content })),
       ...(input.context ? { context: input.context } : {}),
@@ -81,7 +81,7 @@ async function* streamGemini(input: ChatInput): AsyncGenerator<string> {
   const model = input.model || "gemini-2.5-flash";
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-goog-api-key": key },
     signal: input.signal,
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: "You are ScouterBird, a thoughtful universal AI companion and reading assistant. Help users understand books, documents and webpages faster. Ground claims in the supplied source context, distinguish source facts from your own explanation, and use concise structured Markdown." + (input.context ? "\\n\\nUser-provided context and browser reading material:\\n" + input.context : "") }] },
