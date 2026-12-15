@@ -35,7 +35,7 @@ This protects the bridge from ordinary websites and unrelated browser origins. I
 
 ## Privacy
 
-The extension tracks open-tab metadata locally. Page content is captured only after an explicit desktop capture request, scan, or selection action. Desktop-to-browser commands are polled over the authenticated Native Messaging bridge and return their result to the waiting desktop request. A site permission is required before its page content can be read. You can revoke site access in Chrome's extension settings at any time.
+The extension tracks open-tab metadata locally. Page content is captured only after an explicit desktop capture request, scan, or selection action. Desktop-to-browser commands are persisted by the desktop, leased to the extension, and acknowledged only after the result is durably stored. The extension also persists command results locally until the desktop acknowledges them. Both directions retry after disconnection or service-worker restarts; duplicate browser events are suppressed using stable event IDs. A site permission is required before its page content can be read. You can revoke site access in Chrome's extension settings at any time.
 
 ## Relevance highlights
 

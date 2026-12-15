@@ -1,6 +1,8 @@
 const TAB_KEY="scouterBirdOpenTabs";
 const CONTEXT_KEY="scouterBirdLatestContext";
 const OUTBOX_KEY="scouterBirdBridgeOutbox";
+const COMMAND_RESULTS_KEY="scouterBirdPendingCommandResults";
+const MAX_COMMAND_RESULTS=100;
 const MAX_PAGE_TEXT=26000;
 const MAX_OUTBOX=500;
 const NATIVE_HOST="app.scouterbird.browser";
@@ -21,7 +23,8 @@ function mutateOutbox(mutator){
     const stored=await chrome.storage.local.get(OUTBOX_KEY);
     const current=Array.isArray(stored[OUTBOX_KEY])?stored[OUTBOX_KEY]:[];
     const next=await mutator(current);
-    await chrome.storage.local.set({[OUTBOX_KEY]:next.slice(-MAX_OUTBOX)});
+    if(next.length>MAX_OUTBOX)throw new Error("ScouterBird browser delivery queue is full. Reconnect the desktop before creating more browser events.");
+    await chrome.storage.local.set({[OUTBOX_KEY]:next});
     return next;
   });
   queueMutation=operation.catch(()=>{});
@@ -90,17 +93,47 @@ async function executeDesktopCommand(command){
   }
   return{error:"Unsupported browser command."};
 }
+async function saveCommandResult(commandId,result){
+  const stored=await chrome.storage.local.get(COMMAND_RESULTS_KEY);
+  const current=Array.isArray(stored[COMMAND_RESULTS_KEY])?stored[COMMAND_RESULTS_KEY]:[];
+  const existing=current.find(item=>item.commandId===commandId);
+  if(existing)return;
+  if(current.length>=MAX_COMMAND_RESULTS)throw new Error("Pending browser command results are full; reconnect ScouterBird desktop to deliver them.");
+  await chrome.storage.local.set({[COMMAND_RESULTS_KEY]:[...current,{commandId,result,createdAt:Date.now()}]});
+}
+
+async function flushCommandResults(){
+  const stored=await chrome.storage.local.get(COMMAND_RESULTS_KEY);
+  const pending=Array.isArray(stored[COMMAND_RESULTS_KEY])?stored[COMMAND_RESULTS_KEY]:[];
+  for(const item of pending){
+    try{
+      const ack=await bridgePost("/browser-command-result",{commandId:item.commandId,clientId:commandClientId,result:item.result});
+      if(ack?.acknowledged!==true)break;
+      const latest=await chrome.storage.local.get(COMMAND_RESULTS_KEY);
+      const current=Array.isArray(latest[COMMAND_RESULTS_KEY])?latest[COMMAND_RESULTS_KEY]:[];
+      await chrome.storage.local.set({[COMMAND_RESULTS_KEY]:current.filter(value=>value.commandId!==item.commandId)});
+    }catch(error){break;}
+  }
+}
+
 async function pollDesktopCommands(){
   if(commandPollInFlight||!nativePort)return;
   commandPollInFlight=true;
   try{
+    await flushCommandResults();
     const response=await bridgePost("/browser-command-poll",{clientId:commandClientId},true);
     const command=response?.command;
     if(!command?.id)return;
-    let result;
-    try{result=await executeDesktopCommand(command);}
-    catch(error){result={error:String(error)};}
-    await bridgePost("/browser-command-result",{commandId:command.id,result});
+    const stored=await chrome.storage.local.get(COMMAND_RESULTS_KEY);
+    const pending=Array.isArray(stored[COMMAND_RESULTS_KEY])?stored[COMMAND_RESULTS_KEY]:[];
+    const resultRecord=pending.find(item=>item.commandId===command.id);
+    if(!resultRecord){
+      let result;
+      try{result=await executeDesktopCommand(command);}
+      catch(error){result={error:String(error)};}
+      await saveCommandResult(command.id,result);
+    }
+    await flushCommandResults();
   }catch(error){
     // A temporarily closed desktop app is not fatal; the next poll retries.
   }finally{commandPollInFlight=false;}
@@ -157,6 +190,7 @@ async function recover(){
   try{connectNativeHost();}catch(error){}
   await syncOpenTabs(true);
   await flushOutbox();
+  await flushCommandResults();
 }
 chrome.runtime.onInstalled.addListener(async()=>{
   try{await chrome.contextMenus.create({id:"scouterbird-send-selection",title:"Send selection to ScouterBird",contexts:["selection"]});}catch{}
@@ -167,7 +201,7 @@ chrome.runtime.onStartup.addListener(async()=>{
   chrome.alarms.create("scouterbird-recovery",{periodInMinutes:1});
   await recover();
 });
-chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==="scouterbird-recovery"){void syncOpenTabs();void flushOutbox();}});
+chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==="scouterbird-recovery"){try{connectNativeHost();}catch(error){}void syncOpenTabs();void flushOutbox();void flushCommandResults();}});
 chrome.tabs.onCreated.addListener(()=>void syncOpenTabs());
 chrome.tabs.onRemoved.addListener(()=>void syncOpenTabs());
 chrome.tabs.onReplaced.addListener(()=>void syncOpenTabs());
