@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUp, ChevronDown, ChevronUp, ClipboardPaste, Copy, FileText, Mic, Paperclip, Plus, RotateCcw, Square, TextCursorInput, X } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronUp, ClipboardPaste, Copy, FileText, Paperclip, Plus, RotateCcw, Square, TextCursorInput, X } from "lucide-react";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
@@ -49,7 +49,7 @@ export function Composer() {
 
   const messages = [...(conv?.messages ?? []), ...(live ? [live] : [])];
   const hasResponse = messages.length > 0;
-  const expanded = text.includes("\n") || text.length > 60 || ctx.length > 0;
+  const expanded = open || text.includes("\n") || text.length > 60 || ctx.length > 0;
 
   // Global keyboard handling (in the desktop app the open shortcut is registered system-wide by Tauri).
   useEffect(() => {
@@ -160,15 +160,14 @@ export function Composer() {
 
   return (
     <AnimatePresence>
-      {open && (
-        <motion.div
+      <motion.div
           {...anim}
-          role="dialog"
+          role="region"
           aria-label="ScouterBird composer"
-          className={cn("fixed bottom-6 z-50 flex max-w-[calc(100vw-2rem)] flex-col justify-end gap-2", align)}
+          className={cn("fixed bottom-4 z-50 flex max-w-[calc(100vw-2rem)] flex-col justify-end gap-2", align)}
           style={{ width: settings.composerWidth }}
         >
-          {hasResponse && (
+          {hasResponse && open && (
             <motion.div layout={!reduce} className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-composer">
               <div className="flex items-center justify-between border-b border-border px-4 py-2 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-2"><LogoMark className="h-4 w-4 text-foreground" />{conv?.title ?? "New conversation"}</span>
@@ -229,6 +228,7 @@ export function Composer() {
                 rows={1}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
+                onFocus={() => { if (!open) openComposer(true); }}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
                 placeholder="Ask anything..."
                 aria-label="Ask anything"
@@ -241,7 +241,6 @@ export function Composer() {
                 <div className={cn("flex items-center gap-0.5", !expanded && "order-3")}>
                   <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
                   <button aria-label="Attach file" className="icon-btn h-9 w-9" onClick={() => fileRef.current?.click()}><Paperclip className="h-[18px] w-[18px]" /></button>
-                  <button aria-label="Voice input" className="icon-btn h-9 w-9" onClick={() => toast.message("Voice input arrives in a later release.")}><Mic className="h-[18px] w-[18px]" /></button>
                   {streaming ? (
                     <button aria-label="Stop" className="send-btn" onClick={() => abortRef.current?.abort()}><Square className="h-3.5 w-3.5 fill-current" /></button>
                   ) : (
@@ -253,7 +252,6 @@ export function Composer() {
           </motion.div>
           {settings.provider === "demo" && <p className="text-center text-[11px] text-muted-foreground">Demo mode — responses are simulated</p>}
         </motion.div>
-      )}
     </AnimatePresence>
   );
 }
