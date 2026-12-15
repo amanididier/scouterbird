@@ -28,7 +28,7 @@ fn bridge_token() -> Result<String, String> {
 
 fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     if left.len() != right.len() { return false; }
-    left.iter().zip(right.iter()).fold(0u8, |diff, (a, b)| diff | (a ^ b)) == 0
+    left.iter().zip(right.iter()).fold(0u8, |diff, (a, b)| diff | (*a ^ *b)) == 0
 }
 
 fn respond(request: tiny_http::Request, status: u16, body: &str) {
@@ -95,7 +95,7 @@ fn start_browser_context_server(app: tauri::AppHandle, token: String) {
     });
 }
 
-fn install_native_messaging_host(app: &tauri::App) -> Result<(), String> {
+fn install_native_messaging_host(app: &tauri::AppHandle) -> Result<(), String> {
     let resource_dir = app.path().resource_dir().map_err(|e| e.to_string())?;
     #[cfg(target_os = "windows")]
     let host_path = resource_dir.join("resources").join("scouterbird-native-host.exe");
