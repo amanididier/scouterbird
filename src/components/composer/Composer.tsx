@@ -82,10 +82,15 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     void listen<BrowserContextPayload>("scouterbird://browser-context", (event) => {
       const tabs = event.payload.tabs ?? [];
       if (!tabs.length) return;
-      const context = tabs.map((tab, index) =>
-        "SOURCE " + (index + 1) + ": " + (tab.title || "Untitled tab") +
-        "\nURL: " + (tab.url || "") + "\n\n" + (tab.text || tab.pageText || "")
-      ).join("\n\n--- NEXT TAB ---\n\n").slice(0, 700000);
+      let remaining = 52000;
+      const perTab = Math.max(500, Math.floor(52000 / tabs.length));
+      const context = tabs.map((tab, index) => {
+        const header = "SOURCE " + (index + 1) + ": " + (tab.title || "Untitled tab") + "\\nURL: " + (tab.url || "") + "\\n";
+        const allowance = Math.max(0, Math.min(perTab, remaining - header.length));
+        const block = header + (tab.text || tab.pageText || "").slice(0, allowance);
+        remaining -= block.length + 2;
+        return block;
+      }).join("\\n\\n--- NEXT TAB ---\\n\\n").slice(0, 56000);
       setCtx((current) => [
         ...current.filter((item) => item.kind !== "browser"),
         { id: uid(), label: tabs.length + " browser tab" + (tabs.length === 1 ? "" : "s"), text: context, kind: "browser" },
@@ -108,7 +113,15 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   async function run(history: Message[]) {
     const s = getState().settings;
     const isDemo = s.provider === "demo";
-    const context = ctx.map((c) => `[${c.label}]\n${c.text}`).join("\n\n");
+    const orderedContext = [...ctx].sort((a, b) => (a.kind === "browser" ? 0 : a.kind === "selection" ? 1 : 2) - (b.kind === "browser" ? 0 : b.kind === "selection" ? 1 : 2));
+    let contextRemaining = 56000;
+    const context = orderedContext.map((item) => {
+      if (contextRemaining <= 0) return "";
+      const header = "[" + item.label + "]\\n";
+      const block = header + item.text.slice(0, Math.max(0, contextRemaining - header.length));
+      contextRemaining -= block.length + 2;
+      return block;
+    }).filter(Boolean).join("\\n\\n");
     const ac = new AbortController();
     abortRef.current = ac;
     const draft: Message = { id: uid(), role: "assistant", content: "", ...(isDemo ? { demo: true, model: "Demo provider" } : { model: s.model }) };
