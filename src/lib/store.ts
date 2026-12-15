@@ -31,7 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   model: "openai/gpt-6-astra",
   streaming: true,
   theme: "system",
-  composerWidth: 620,
+  composerWidth: 520,
   position: "bottom-center",
   reducedMotion: false,
   appAwareness: false,
