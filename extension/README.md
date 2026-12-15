@@ -1,6 +1,6 @@
 # ScouterBird browser companion
 
-The Chromium extension keeps a live index of your open HTTP/HTTPS tabs. It updates when tabs open, close, change URL/title, or become active. Page contents are not collected in the background.
+The Chrome and Microsoft Edge extension keeps a live index of your open HTTP/HTTPS tabs. It updates when tabs open, close, change URL/title, or become active. Page contents are not collected in the background.
 
 ## Install
 
@@ -26,7 +26,7 @@ Browser-internal pages such as `chrome://`, browser settings, and some protected
 
 ## Authenticated desktop bridge
 
-The extension never makes direct HTTP requests to the desktop's localhost endpoint. It connects to the registered `app.scouterbird.browser` Native Messaging host. Chrome verifies the extension identity against the native host manifest. The native host obtains a separate random credential from the operating system credential vault and presents it to the desktop's loopback-only bridge.
+The extension never makes direct HTTP requests to the desktop's localhost endpoint. It connects to the registered `app.scouterbird.browser` Native Messaging host. Chrome and Edge verify the extension identity against their native host manifest. The native host obtains a separate random credential from the operating system credential vault and presents it to the desktop's loopback-only bridge.
 
 The desktop rejects requests without that credential. The credential is not exposed to page scripts, extension content scripts, or website origins. The loopback listener binds only to `127.0.0.1`.
 
