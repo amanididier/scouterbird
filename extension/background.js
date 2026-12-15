@@ -87,6 +87,13 @@ async function scanTabs(tabIds,goal){
 }
 
 chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
+  if(message?.type==="SB_CAPTURE_SELECTION"){
+    const text=String(message.text||"").trim().slice(0,20000);
+    if(!text){sendResponse({ok:false,error:"No selected text"});return false;}
+    const payload={goal:"Selected passage from browser",tabs:[{title:String(message.title||"").slice(0,500),url:String(message.url||"").slice(0,2000),text,selection:text,active:true}],source:"selection-pill",createdAt:new Date().toISOString()};
+    chrome.storage.local.set({[CONTEXT_KEY]:payload}).then(()=>enqueue({kind:"context",data:payload})).then(id=>sendResponse({ok:true,id})).catch(error=>sendResponse({ok:false,error:String(error)}));
+    return true;
+  }
   if(message?.type==="SB_GET_TABS"){syncOpenTabs().then(tabs=>sendResponse({tabs})).catch(error=>sendResponse({error:String(error)}));return true;}
   if(message?.type==="SB_SCAN_TABS"){scanTabs(message.tabIds,String(message.goal||"")).then(sendResponse).catch(error=>sendResponse({error:String(error)}));return true;}
   if(message?.type==="SB_GET_LATEST_CONTEXT"){chrome.storage.local.get(CONTEXT_KEY).then(result=>sendResponse({payload:result[CONTEXT_KEY]||null}));return true;}
