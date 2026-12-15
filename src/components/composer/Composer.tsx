@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUp, BookOpen, ChevronDown, ChevronUp, ClipboardPaste, Copy, FileText, Mic, Paperclip, Plus, RotateCcw, Square, TextCursorInput, X } from "lucide-react";
+import { ArrowUp, Chrome, ChevronDown, ChevronUp, Copy, RotateCcw, Square, TextCursorInput, X } from "lucide-react";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
@@ -11,10 +11,8 @@ import { streamDemo } from "@/lib/demo";
 import { streamAI, isTauri } from "@/lib/ai";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { extractDocumentText } from "@/lib/documents";
 
 type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" | "page" };
-const MAX_FILE = 25_000_000;
 
 export function Composer() {
   const open = useStore((s) => s.composerOpen);
@@ -28,16 +26,16 @@ export function Composer() {
   const [ctx, setCtx] = useState<Ctx[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [webSearch, setWebSearch] = useState(false);
   const [live, setLive] = useState<Message | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
 
   const messages = [...(conv?.messages ?? []), ...(live ? [live] : [])];
-  const hasResponse = messages.length > 0;
-  const expanded = text.includes("\n") || text.length > 120 || ctx.length > 0;
+  const hasResponse = messages.some((message) => message.role === "assistant" && message.content.trim().length > 0);
   useEffect(() => { setCtx([]); }, [activeId]);
 
   // Global keyboard handling (in the desktop app the open shortcut is registered system-wide by Tauri).
@@ -93,7 +91,7 @@ export function Composer() {
       .catch((error) => toast.error(String(error)));
   }, [settings.shortcuts.open, settings.shortcutsPaused]);
   useEffect(() => {
-    if (!isTauri() || window.location.pathname !== "/overlay") return;
+    if (!isTauri() || new URLSearchParams(window.location.search).get("window") !== "overlay") return;
     const previousBody = document.body.style.backgroundColor;
     const previousRoot = document.documentElement.style.backgroundColor;
     document.body.style.backgroundColor = "transparent";
@@ -122,7 +120,7 @@ export function Composer() {
   }, [text, open]);
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight }); }, [live?.content, conv?.messages.length]);
 
-  async function run(history: Message[]) {
+  async function run(history: Message[], useWebSearch = false) {
     const s = getState().settings;
     const isDemo = s.provider === "demo";
     const context = ctx.map((c) => `[${c.label}]\n${c.text}`).join("\n\n").slice(0, 55_000);
@@ -136,7 +134,7 @@ export function Composer() {
     let content = "";
     try {
       const last = history.at(-1)?.content ?? "";
-      const gen = isDemo ? streamDemo(last, ac.signal) : streamAI({ messages: history, context, provider: s.provider, model: s.model, signal: ac.signal });
+      const gen = isDemo ? streamDemo(last, ac.signal) : streamAI({ messages: history, context, provider: s.provider, model: s.model, signal: ac.signal, webSearch: useWebSearch });
       for await (const chunk of gen) {
         content += chunk;
         if (s.streaming) setLive({ ...draft, content });
@@ -161,37 +159,16 @@ export function Composer() {
     const t = text.trim();
     if (!t || streaming) return;
     setText("");
-    void run([...(conv?.messages ?? []), { id: uid(), role: "user", content: t }]);
+    setExpanded(false);
+    const search = webSearch;
+    setWebSearch(false);
+    void run([...(conv?.messages ?? []), { id: uid(), role: "user", content: t }], search);
   }
 
   function regenerate() {
     const msgs = conv?.messages ?? [];
     const lastUser = msgs.map((m) => m.role).lastIndexOf("user");
     if (lastUser >= 0 && !streaming) void run(msgs.slice(0, lastUser + 1));
-  }
-
-  async function onFiles(files: FileList | null) {
-    for (const f of Array.from(files ?? [])) {
-      if (f.size > MAX_FILE) { toast.error(`${f.name} is larger than 25 MB`); continue; }
-      try {
-        const body = await extractDocumentText(f);
-        setCtx((c) => [...c, { id: uid(), label: f.name, text: body, kind: "file" }]);
-        toast.success(`Added ${f.name} for reading`);
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : `Could not read ${f.name}`);
-      }
-    }
-  }
-
-  async function pasteSelection() {
-    if (!settings.selectedText) { toast.error("Selected-text capture is off in Context permissions."); return; }
-    try {
-      const t = await navigator.clipboard.readText();
-      if (!t.trim()) { toast.message("Clipboard is empty — copy the text you selected first."); return; }
-      setCtx((c) => [...c, { id: uid(), label: "Selected text", text: t.slice(0, 20000), kind: "selection" }]);
-    } catch {
-      toast.error("Clipboard access was not allowed.");
-    }
   }
 
   async function copy(t: string, msg = "Copied") {
@@ -224,9 +201,9 @@ export function Composer() {
           style={{ width: settings.composerWidth }}
         >
           {hasResponse && (
-            <motion.div layout={!reduce} className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-composer">
+            <motion.div layout={!reduce} className="mx-auto flex w-[min(720px,calc(100vw-3rem))] flex-col overflow-hidden rounded-3xl border border-white/10 bg-card/90 shadow-composer backdrop-blur-2xl">
               <div className="flex items-center justify-between border-b border-border px-4 py-2 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-2"><LogoMark className="h-4 w-4 text-foreground" />{conv?.title ?? "New conversation"}</span>
+                <span className="inline-flex items-center gap-2"><img src="/favicon.svg" alt="" className="h-4 w-4 object-contain" />{conv?.title ?? "New conversation"}</span>
                 <span className="flex items-center gap-1">
                   <button aria-label="New conversation" className="icon-btn" onClick={() => { newConversation(); setCtx([]); }}><Plus className="h-3.5 w-3.5" /></button>
                   <button aria-label={collapsed ? "Expand response" : "Collapse response"} className="icon-btn" onClick={() => setCollapsed((c) => !c)}>
@@ -265,7 +242,7 @@ export function Composer() {
             </motion.div>
           )}
 
-          <motion.div layout={!reduce} className="rounded-[22px] border border-border bg-card shadow-composer">
+          <motion.div layout={!reduce} className={cn("border border-white/10 bg-card/95 shadow-composer backdrop-blur-2xl", expanded ? "rounded-3xl" : "rounded-full")}>
             {ctx.length > 0 && (
               <div className="flex flex-wrap gap-1.5 px-3 pt-3">
                 {ctx.map((c) => (
@@ -283,21 +260,17 @@ export function Composer() {
                 ref={taRef}
                 rows={1}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  requestAnimationFrame(() => setExpanded(e.target.scrollHeight > 44));
+                }}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
                 placeholder="Ask anything..."
                 aria-label="Ask anything"
-                className={cn("min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2.5 text-[15px] leading-5 outline-hidden placeholder:text-muted-foreground", !expanded && "order-2")}
+                className="min-h-[40px] max-h-[200px] flex-1 resize-none bg-transparent px-4 py-2.5 text-[15px] leading-5 outline-hidden placeholder:text-muted-foreground"
               />
-              <div className={cn("flex items-center gap-0.5", expanded ? "justify-between" : "contents")}>
-                <div className={cn("flex items-center gap-0.5", !expanded && "order-1")}>
-                  <button aria-label="Add selected text from clipboard" className="icon-btn h-9 w-9" onClick={() => void pasteSelection()}><Plus className="h-[18px] w-[18px]" /></button>
-                </div>
-                <div className={cn("flex items-center gap-0.5", !expanded && "order-3")}>
-                  <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
-                  <button aria-label="Read faster" title="Read faster" className="icon-btn h-9 w-9" onClick={() => setText(ctx.length ? "Help me read this material faster. Give me a concise overview, key ideas, important terms, and a short reading guide grounded in the attached material." : "Help me read faster. I will share a document or webpage; explain the main ideas, define important terms, and identify what I should focus on.")}><BookOpen className="h-[18px] w-[18px]" /></button>
-                  <button aria-label="Attach file" className="icon-btn h-9 w-9" onClick={() => fileRef.current?.click()}><Paperclip className="h-[18px] w-[18px]" /></button>
-                  <button aria-label="Voice input" className="icon-btn h-9 w-9" onClick={() => toast.message("Voice input arrives in a later release.")}><Mic className="h-[18px] w-[18px]" /></button>
+              <div className={cn("flex items-center gap-1 pr-1", expanded ? "justify-end" : "shrink-0")}>
+                <button aria-label="Search the web with Google" title="Search the web without opening a browser tab" aria-pressed={webSearch} className={cn("icon-btn h-9 w-9", webSearch && "bg-accent text-accent-foreground")} onClick={() => setWebSearch((value) => !value)}><Chrome className="h-[19px] w-[19px]" /></button>
                   {streaming ? (
                     <button aria-label="Stop" className="send-btn" onClick={() => abortRef.current?.abort()}><Square className="h-3.5 w-3.5 fill-current" /></button>
                   ) : (
@@ -307,7 +280,6 @@ export function Composer() {
               </div>
             </div>
           </motion.div>
-          {settings.provider === "demo" && <p className="text-center text-[11px] text-muted-foreground">Demo mode — responses are simulated</p>}
         </motion.div>
       )}
     </AnimatePresence>
