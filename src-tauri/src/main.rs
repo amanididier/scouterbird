@@ -14,7 +14,7 @@ const LOVABLE_ENDPOINT: &str = "https://id-preview--4726f3a5-fdb6-40f4-9301-32b8
 
 #[derive(Clone, Serialize, Deserialize)]
 struct ChatMessage { role: String, content: String }
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct StreamEvent { request_id: String, chunk: Option<String>, done: bool, error: Option<String> }
 #[derive(Deserialize)]
