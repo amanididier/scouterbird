@@ -36,8 +36,8 @@ fn start_browser_context_server(app: tauri::AppHandle) {
                 let _ = request.respond(Response::from_string("Forbidden").with_status_code(StatusCode(403)));
                 continue;
             }
-            if *request.method() == Method::Options { respond(request, 204, "", &origin); continue; }
-            if *request.method() != Method::Post || request.url() != "/browser-context" {
+            if matches!(request.method(), &Method::Options) { respond(request, 204, "", &origin); continue; }
+            if !matches!(request.method(), &Method::Post) || request.url() != "/browser-context" {
                 respond(request, 404, "{\"ok\":false,\"error\":\"Not found\"}", &origin); continue;
             }
             let mut body = String::new();
