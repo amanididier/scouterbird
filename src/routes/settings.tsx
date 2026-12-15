@@ -75,10 +75,7 @@ function Seg<T extends string>({ value, options, onChange }: { value: T; options
 }
 
 const PROVIDERS = [
-  { id: "lovable", name: "Lovable AI", sub: "GPT-6 Astra through the Lovable AI Gateway. No key needed.", ready: true },
-  { id: "demo", name: "Demo mode", sub: "Deterministic, clearly labelled sample responses.", ready: true },
   { id: "gemini", name: "Google Gemini", sub: "Bring your own key — securely stored in the OS keychain.", ready: true },
-  { id: "openai-compatible", name: "OpenAI-compatible", sub: "Any provider with an OpenAI-style API — desktop app only.", ready: false },
 ] as const;
 
 function AiTab() {
@@ -99,7 +96,6 @@ function AiTab() {
     catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
   }
   async function test() {
-    if (s.provider === "demo") { setStatus("ok"); return; }
     setStatus("testing");
     const controller = new AbortController();
     try {
@@ -113,7 +109,7 @@ function AiTab() {
     <div>
       <div className="grid gap-2">
         {PROVIDERS.map((p) => (
-          <button key={p.id} disabled={!p.ready} onClick={() => { updateSettings({ provider: p.id, ...(p.id === "gemini" ? { model: "gemini-2.5-flash" } : p.id === "lovable" ? { model: "openai/gpt-6-astra" } : {}) }); setStatus("idle"); }}
+          <button key={p.id} disabled={!p.ready} onClick={() => { updateSettings({ provider: p.id, { model: "gemini-2.5-flash" } }); setStatus("idle"); }}
             className={cn("flex items-center justify-between rounded-xl border px-4 py-3 text-left disabled:opacity-50", s.provider === p.id ? "border-ring bg-accent" : "border-border")}>
             <span><span className="block text-sm font-medium">{p.name}</span><span className="text-xs text-muted-foreground">{p.sub}</span></span>
             {!p.ready && <span className="text-[11px] text-muted-foreground">Coming later</span>}
@@ -136,12 +132,11 @@ function AiTab() {
         </div>
       )}
       <div className="mt-6">
-        <Row title="Model" sub={s.provider === "demo" ? "Simulated responses" : s.model}><span className="text-sm">{s.provider === "demo" ? "Demo" : s.provider === "gemini" ? "Gemini BYOK" : "Lovable AI"}</span></Row>
+        <Row title="Model" sub={s.model}><span className="text-sm">Gemini BYOK</span></Row>
         <Toggle k="streaming" title="Stream responses" sub="Show answers as they arrive." />
         <Row title="Connection" sub={{ idle: "Not tested yet", testing: "Testing…", ok: "Connected", fail: "Connection failed — check provider, key and quota" }[status]}>
           <button onClick={() => void test()} disabled={status === "testing"} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary disabled:opacity-50">Test connection</button>
         </Row>
-        <Row title="Lovable AI" sub="Uses the ScouterBird Lovable workspace integration for quick testing."><span className="text-xs text-muted-foreground">Workspace AI</span></Row>
         <Row title="Usage" sub="Provider usage and quotas depend on the selected provider."><span className="text-xs text-muted-foreground">Provider dashboard</span></Row>
       </div>
     </div>
