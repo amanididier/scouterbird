@@ -76,7 +76,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   }, []);
 
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!isTauri() || new URLSearchParams(window.location.search).get("overlay") !== "1") return;
     let unlisten: (() => void) | undefined;
     let cancelled = false;
     void listen<BrowserContextPayload>("scouterbird://browser-context", (event) => {
