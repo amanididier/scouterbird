@@ -1,6 +1,9 @@
 name: Package ScouterBird browser extension
 
 on:
+  pull_request:
+    branches: [main]
+    paths: ["extension/**", ".github/workflows/package-extension.yml"]
   push:
     branches: [main, reliable-browser-companion]
     paths: ["extension/**", ".github/workflows/package-extension.yml"]
