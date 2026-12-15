@@ -46,15 +46,31 @@ async function scan(tabIds) {
       } else failures++;
     } catch (e) { failures++; }
   }
+  let forwarded = false;
   if (collected.length) {
     try {
       const port = chrome.runtime.connectNative("app.scouterbird.bridge");
-      port.postMessage({type:"browser-context",payload:{goal,tabs:collected,source:"scouterbird-extension",createdAt:new Date().toISOString()}});
-      port.onMessage.addListener(() => {});
-      port.onDisconnect.addListener(() => {});
-    } catch (e) { /* A missing native host is reported below. */ }
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error("Desktop bridge timed out")), 4000);
+        port.onMessage.addListener((reply) => {
+          clearTimeout(timeout);
+          if (reply?.ok) resolve(true);
+          else reject(new Error(reply?.error || "Desktop app did not accept the context"));
+          port.disconnect();
+        });
+        port.onDisconnect.addListener(() => {
+          clearTimeout(timeout);
+          if (!forwarded) reject(new Error(chrome.runtime.lastError?.message || "Native messaging host disconnected"));
+        });
+        port.postMessage({type:"browser-context",payload:{goal,tabs:collected,source:"scouterbird-extension",createdAt:new Date().toISOString()}});
+      });
+      forwarded = true;
+    } catch (e) {
+      $("message").textContent = `Scanned ${completed} tab(s) and highlighted passages, but couldn't send them to ScouterBird. Install/register the native messaging host and keep the desktop app open. ${String(e)}`;
+      return;
+    }
   }
-  $("message").textContent = completed ? `Scanned ${completed} tab(s). ${failures ? failures+" tab(s) could not be read. " : ""}Relevant passages are marked on each page. Open ScouterBird to ask questions about them.` : "No tabs could be scanned. Check site permissions and the tab URL.";
+  $("message").textContent = completed ? `Scanned ${completed} tab(s). ${failures ? failures+" tab(s) could not be read. " : ""}${forwarded ? "Reading context sent to ScouterBird." : "Passages are highlighted on the page."}` : "No tabs could be scanned. Check site permissions and the tab URL.";
 }
 $("scan-current").addEventListener("click",async()=>{const active=tabs.find(t=>t.active);if(active)await scan([active.id]);});
 $("scan-selected").addEventListener("click",async()=>{const ids=[...document.querySelectorAll("[data-tab]:checked")].map(x=>Number(x.dataset.tab));await scan(ids);});
