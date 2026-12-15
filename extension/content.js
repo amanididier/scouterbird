@@ -7,8 +7,8 @@
     yellow: "rgba(242,199,83,.30)", red: "rgba(220,105,105,.20)"
   };
   const STOP = new Set("the and for with that this from into about your what when where which have will would could should there their".split(" "));
-  const clean = value => String(value || "").replace(/\\s+/g, " ").trim();
-  const terms = value => [...new Set((String(value || "").toLowerCase().match(/[\\p{L}\\p{N}]{3,}/gu) || []))].filter(word => !STOP.has(word));
+  const clean = value => String(value || "").replace(/\s+/g, " ").trim();
+  const terms = value => [...new Set((String(value || "").toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []))].filter(word => !STOP.has(word));
 
   function relevance(text, goal) {
     const wanted = terms(goal);
