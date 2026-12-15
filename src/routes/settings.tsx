@@ -323,9 +323,14 @@ function UpdateCheck() {
       const numbers = (value: string) => value.replace(/^v/, "").split(".").map((part) => Number.parseInt(part, 10) || 0);
       const a = numbers(release.tag_name);
       const b = numbers(currentVersion);
-      const newer = a.some((part, index) => part > (b[index] ?? 0) && a.slice(0, index).every((n, i) => n === b[i])) ||
-        b.some((part, index) => (a[index] ?? 0) < part && b.slice(0, index).every((n, i) => n === a[i]));
-      setStatus(newer ? "A newer ScouterBird release is available." : "You're using the latest published version.");
+      let comparison = 0;
+      for (let index = 0; index < Math.max(a.length, b.length); index++) {
+        if ((a[index] ?? 0) !== (b[index] ?? 0)) {
+          comparison = (a[index] ?? 0) > (b[index] ?? 0) ? 1 : -1;
+          break;
+        }
+      }
+      setStatus(comparison > 0 ? "A newer ScouterBird release is available." : "You're using the latest published version.");
     } catch {
       setStatus("Couldn't check right now. Check your internet connection and try again.");
     }
