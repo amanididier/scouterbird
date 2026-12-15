@@ -17,6 +17,7 @@ struct BrowserBridgeData {
     commands: VecDeque<serde_json::Value>,
     results: HashMap<String, serde_json::Value>,
     seen_events: VecDeque<String>,
+    completed_commands: VecDeque<String>,
 }
 struct BrowserBridgeState {
     data: Mutex<BrowserBridgeData>,
@@ -32,7 +33,7 @@ impl BrowserBridgeState {
         if !path.exists() && temporary.exists() {
             std::fs::rename(&temporary, &path).map_err(|e| format!("Could not recover browser bridge journal: {e}"))?;
         }
-        let mut data = BrowserBridgeData { commands: VecDeque::new(), results: HashMap::new(), seen_events: VecDeque::new() };
+        let mut data = BrowserBridgeData { commands: VecDeque::new(), results: HashMap::new(), seen_events: VecDeque::new(), completed_commands: VecDeque::new() };
         if path.exists() {
             let raw = std::fs::read(&path).map_err(|e| format!("Could not read browser bridge journal: {e}"))?;
             let value: serde_json::Value = serde_json::from_slice(&raw).map_err(|e| format!("Browser bridge journal is invalid: {e}"))?;
@@ -43,6 +44,11 @@ impl BrowserBridgeState {
             data.seen_events = value.get("seenEvents").and_then(|v| v.as_array()).map(|items| {
                 items.iter().filter_map(|item| item.as_str().map(str::to_string)).collect()
             }).unwrap_or_default();
+            data.completed_commands = value.get("completedCommands").and_then(|v| v.as_array()).map(|items| {
+                items.iter().filter_map(|item| item.as_str().map(str::to_string)).collect()
+            }).unwrap_or_default();
+            let result_expiry = now_millis().saturating_sub(24 * 60 * 60 * 1000);
+            data.results.retain(|_, result| result.get("createdAt").and_then(|v| v.as_u64()).unwrap_or(0) >= result_expiry);
         }
         Ok(Self { data: Mutex::new(data), changed: Condvar::new(), path })
     }
@@ -53,7 +59,8 @@ impl BrowserBridgeState {
             "version": 1,
             "commands": data.commands,
             "results": results,
-            "seenEvents": data.seen_events
+            "seenEvents": data.seen_events,
+            "completedCommands": data.completed_commands
         });
         let bytes = serde_json::to_vec(&value).map_err(|e| e.to_string())?;
         let temporary = self.path.with_extension("json.tmp");
@@ -99,9 +106,11 @@ impl BrowserBridgeState {
     fn complete(&self, id: &str, result: serde_json::Value) -> Result<bool, String> {
         let mut data = self.data.lock().map_err(|_| "Browser command queue is unavailable")?;
         if !data.commands.iter().any(|command| command.get("id").and_then(|v| v.as_str()) == Some(id)) {
-            return Ok(data.results.contains_key(id));
+            return Ok(data.completed_commands.iter().any(|completed| completed == id));
         }
         data.commands.retain(|command| command.get("id").and_then(|v| v.as_str()) != Some(id));
+        data.completed_commands.push_back(id.to_string());
+        while data.completed_commands.len() > 2_000 { data.completed_commands.pop_front(); }
         data.results.insert(id.to_string(), serde_json::json!({"value":result,"createdAt":now_millis()}));
         while data.results.len() > 200 {
             let oldest = data.results.iter().min_by_key(|(_, value)| value.get("createdAt").and_then(|v| v.as_u64()).unwrap_or(0)).map(|(key, _)| key.clone());
@@ -438,3 +447,59 @@ mod bridge_auth_tests {
         assert!(!constant_time_eq(b"same-token", b"short"));
     }
 }
+
+#[cfg(test)]
+mod browser_bridge_tests {
+    use super::BrowserBridgeState;
+    use serde_json::json;
+    use std::{cell::Cell, path::PathBuf, time::Duration};
+
+    fn temp_path(label: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("scouterbird-bridge-{label}-{}.json", uuid::Uuid::new_v4()))
+    }
+
+    #[test]
+    fn pending_commands_survive_restart_and_expired_leases_are_retried() {
+        let path = temp_path("lease");
+        let first = BrowserBridgeState::new(path.clone()).unwrap();
+        first.enqueue(json!({"id":"cmd-1","action":"get_active_tab","tabId":null,"attempts":0,"leaseUntil":0})).unwrap();
+        let delivered = first.lease_next("worker-a", 100).unwrap().unwrap();
+        assert_eq!(delivered["id"], "cmd-1");
+        drop(first);
+
+        let restarted = BrowserBridgeState::new(path.clone()).unwrap();
+        assert!(restarted.lease_next("worker-b", 20_099).unwrap().is_none());
+        let retried = restarted.lease_next("worker-b", 20_100).unwrap().unwrap();
+        assert_eq!(retried["attempt"], 2);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn command_results_survive_restart_and_duplicate_acks_remain_idempotent() {
+        let path = temp_path("result");
+        let first = BrowserBridgeState::new(path.clone()).unwrap();
+        first.enqueue(json!({"id":"cmd-2","action":"get_active_tab","attempts":0,"leaseUntil":0})).unwrap();
+        first.complete("cmd-2", json!({"tab":{"id":7}})).unwrap();
+        drop(first);
+
+        let restarted = BrowserBridgeState::new(path.clone()).unwrap();
+        assert_eq!(restarted.wait_for_result("cmd-2", Duration::from_millis(1)).unwrap()["tab"]["id"], 7);
+        assert!(restarted.complete("cmd-2", json!({"tab":{"id":7}})).unwrap());
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn browser_event_ids_are_deduplicated_across_restart() {
+        let path = temp_path("dedupe");
+        let calls = Cell::new(0);
+        let first = BrowserBridgeState::new(path.clone()).unwrap();
+        assert!(first.deliver_event("event-1", || { calls.set(calls.get() + 1); Ok(()) }).unwrap());
+        drop(first);
+
+        let restarted = BrowserBridgeState::new(path.clone()).unwrap();
+        assert!(!restarted.deliver_event("event-1", || { calls.set(calls.get() + 1); Ok(()) }).unwrap());
+        assert_eq!(calls.get(), 1);
+        let _ = std::fs::remove_file(path);
+    }
+}
+
