@@ -105,11 +105,11 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
       if (!tabs.length) return;
       const summary = tabs.map((tab, index) =>
         (index + 1) + ". " + (tab.active ? "[ACTIVE] " : "") + (tab.title || "Untitled tab") +
-        "\\n" + (tab.url || "")
-      ).join("\\n");
+        "\n" + (tab.url || "")
+      ).join("\n");
       setCtx((current) => [
         ...current.filter((item) => item.kind !== "tab-list"),
-        { id: uid(), label: tabs.length + " open tabs", text: "Live browser tab index (titles and URLs only; page contents have not been read):\\n" + summary, kind: "tab-list" },
+        { id: uid(), label: tabs.length + " open tabs", text: "Live browser tab index (titles and URLs only; page contents have not been read):\n" + summary, kind: "tab-list" },
       ]);
     }).then((stop) => { if (cancelled) stop(); else unlistenTabs = stop; });
     return () => { cancelled = true; unlisten?.(); unlistenTabs?.(); };
