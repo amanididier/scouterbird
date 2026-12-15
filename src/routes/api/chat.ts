@@ -17,13 +17,14 @@ export const Route = createFileRoute("/api/chat")({
         const parsed = Body.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return new Response("Invalid request", { status: 400 });
         const { messages, context } = parsed.data;
-        const input = messages.map((m) => ({ role: m.role, content: m.content }));
+        const input: { role: "user" | "assistant"; content: string }[] = messages.map((m) => ({ role: m.role, content: m.content }));
         if (context) {
           const lastUser = input.map((message) => message.role).lastIndexOf("user");
-          if (lastUser >= 0) {
+          const target = lastUser >= 0 ? input[lastUser] : undefined;
+          if (target && lastUser >= 0) {
             input[lastUser] = {
-              ...input[lastUser],
-              content: input[lastUser].content + "\n\n<browser_context>\n" + context + "\n</browser_context>",
+              ...target,
+              content: target.content + "\n\n<browser_context>\n" + context + "\n</browser_context>",
             };
           }
         }
