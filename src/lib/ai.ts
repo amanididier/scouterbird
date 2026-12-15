@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { Message, ProviderId } from "@/lib/store";
 
 type StreamPayload = { requestId: string; chunk?: string; done?: boolean; error?: string };
-type ChatInput = { messages: Message[]; context: string; provider: ProviderId; model: string; signal: AbortSignal };
+type ChatInput = { messages: Message[]; context: string; provider: ProviderId; model: string; signal: AbortSignal; webSearch?: boolean };
 
 class AsyncTextQueue {
   private values: string[] = [];
@@ -97,6 +97,7 @@ async function* streamGemini(input: ChatInput): AsyncGenerator<string> {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: "You are ScouterBird, a thoughtful universal AI companion and reading assistant. Help users understand books, documents and webpages faster. Ground claims in the supplied source context, distinguish source facts from your own explanation, and use concise structured Markdown." + (input.context ? "\n\nUser-provided context and browser reading material:\n" + input.context : "") }] },
       contents: input.messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+      ...(input.webSearch ? { tools: [{ google_search: {} }] } : {}),
       generationConfig: { temperature: 0.35 },
     }),
   });
