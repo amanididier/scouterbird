@@ -54,11 +54,23 @@ type State = { settings: Settings; conversations: Conversation[]; activeId: stri
 const KEY = "scouterbird:v1";
 let state: State = { settings: DEFAULT_SETTINGS, conversations: [], activeId: null, composerOpen: false };
 let loaded = false;
+let storageListenerAttached = false;
 const listeners = new Set<() => void>();
 
 function load() {
   if (loaded || typeof window === "undefined") return;
   loaded = true;
+  if (!storageListenerAttached) {
+    storageListenerAttached = true;
+    window.addEventListener("storage", (event) => {
+      if (event.key !== KEY || !event.newValue) return;
+      try {
+        const p = JSON.parse(event.newValue) as Partial<State>;
+        state = { ...state, settings: { ...DEFAULT_SETTINGS, ...p.settings, shortcuts: { ...DEFAULT_SETTINGS.shortcuts, ...p.settings?.shortcuts } }, conversations: p.conversations ?? [], activeId: p.activeId ?? null };
+        listeners.forEach((listener) => listener());
+      } catch { /* ignore invalid cross-window state */ }
+    });
+  }
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
@@ -67,6 +79,7 @@ function load() {
         ...state,
         settings: { ...DEFAULT_SETTINGS, ...p.settings, shortcuts: { ...DEFAULT_SETTINGS.shortcuts, ...p.settings?.shortcuts } },
         conversations: p.conversations ?? [],
+        activeId: p.activeId ?? null,
       };
     }
   } catch {
@@ -75,7 +88,7 @@ function load() {
 }
 
 function persist() {
-  localStorage.setItem(KEY, JSON.stringify({ settings: state.settings, conversations: state.conversations }));
+  localStorage.setItem(KEY, JSON.stringify({ settings: state.settings, conversations: state.conversations, activeId: state.activeId }));
 }
 
 export function setState(fn: (s: State) => State) {
