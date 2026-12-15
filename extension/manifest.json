@@ -1,26 +1,16 @@
 {
   "manifest_version": 3,
   "name": "ScouterBird — Browser companion",
-  "version": "0.2.0",
-  "description": "Keep track of your open tabs and bring selected page context into ScouterBird when you ask.",
-  "permissions": [
-    "tabs",
-    "scripting",
-    "storage",
-    "contextMenus",
-    "alarms"
-  ],
-  "optional_host_permissions": [
-    "<all_urls>"
-  ],
-  "action": {
-    "default_title": "ScouterBird browser companion",
-    "default_popup": "popup.html"
-  },
-  "background": {
-    "service_worker": "background.js"
-  },
-  "host_permissions": [
-    "http://127.0.0.1:17381/*"
-  ]
+  "version": "0.3.0",
+  "description": "A quiet browser companion for page context, highlighting and selection capture.",
+  "permissions": ["tabs", "scripting", "storage", "contextMenus", "alarms", "clipboardWrite"],
+  "optional_host_permissions": ["<all_urls>"],
+  "action": { "default_title": "ScouterBird" },
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{
+    "matches": ["http://*/*", "https://*/*"],
+    "js": ["content.js"],
+    "run_at": "document_idle"
+  }],
+  "host_permissions": ["http://127.0.0.1:17381/*"]
 }
