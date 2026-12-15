@@ -11,6 +11,9 @@ const pendingNative=new Map();
 // between any two events. These locks only prevent races within one live worker.
 let queueMutation=Promise.resolve();
 let flushInProgress=null;
+let commandPollTimer=null;
+let commandPollInFlight=false;
+const commandClientId=crypto.randomUUID();
 const readableTab=tab=>Boolean(tab?.id&&/^https?:\/\//i.test(tab.url||""));
 
 function mutateOutbox(mutator){
@@ -29,17 +32,19 @@ function connectNativeHost(){
   if(nativePort)return nativePort;
   const port=chrome.runtime.connectNative(NATIVE_HOST);
   nativePort=port;
+  if(!commandPollTimer)commandPollTimer=setInterval(()=>void pollDesktopCommands(),1500);
   port.onMessage.addListener(message=>{
     const pending=pendingNative.get(message?.id);
     if(!pending)return;
     clearTimeout(pending.timeout);
     pendingNative.delete(message.id);
-    if(message.ok&&message.acknowledged===true)pending.resolve(message);
+    if(message.ok&&(message.acknowledged===true||pending.allowUnacknowledged))pending.resolve(message.result??message);
     else pending.reject(new Error(message.error||"Desktop did not acknowledge the browser event"));
   });
   port.onDisconnect.addListener(()=>{
     const reason=chrome.runtime.lastError?.message||"ScouterBird native messaging host disconnected";
     nativePort=null;
+    if(commandPollTimer){clearInterval(commandPollTimer);commandPollTimer=null;}
     for(const [id,pending] of pendingNative){
       clearTimeout(pending.timeout);
       pending.reject(new Error(reason));
@@ -49,7 +54,7 @@ function connectNativeHost(){
   return port;
 }
 
-function bridgePost(path,payload){
+function bridgePost(path,payload,allowUnacknowledged=false){
   return new Promise((resolve,reject)=>{
     const id=crypto.randomUUID();
     let port;
@@ -58,10 +63,47 @@ function bridgePost(path,payload){
       pendingNative.delete(id);
       reject(new Error("Timed out waiting for ScouterBird desktop acknowledgement"));
     },12000);
-    pendingNative.set(id,{resolve,reject,timeout});
+    pendingNative.set(id,{resolve,reject,timeout,allowUnacknowledged});
     try{port.postMessage({type:"bridge_request",id,path,payload});}
     catch(error){clearTimeout(timeout);pendingNative.delete(id);reject(error);}
   });
+}
+
+
+async function executeDesktopCommand(command){
+  const action=String(command?.action||""),selectedId=Number(command?.tabId);
+  let tab=null;
+  if(action==="get_active_tab"||action==="capture_active_tab"){
+    tab=(await chrome.tabs.query({active:true,lastFocusedWindow:true}))[0]||null;
+  }else if(action==="get_selected_tab"||action==="capture_selected_tab"){
+    if(Number.isFinite(selectedId))tab=await chrome.tabs.get(selectedId).catch(()=>null);
+  }
+  if(!tab||!readableTab(tab))return{error:"The requested browser tab is unavailable or is a restricted browser page."};
+  if(action==="get_active_tab"||action==="get_selected_tab"){
+    return{tab:{id:tab.id,windowId:tab.windowId,title:tab.title||tab.url||"Untitled tab",url:tab.url,favIconUrl:tab.favIconUrl||"",active:Boolean(tab.active),pinned:Boolean(tab.pinned)}};
+  }
+  if(action==="capture_active_tab"||action==="capture_selected_tab"){
+    const context=await captureTab(tab,String(command.goal||"Page requested from ScouterBird desktop"),false);
+    if(context.skipped)return{error:context.permissionRequired?"Site permission is required before ScouterBird can read this page.":"This page cannot be captured.",permissionRequired:context.permissionRequired||null,tab:{id:tab.id,title:tab.title,url:tab.url}};
+    await chrome.storage.local.set({[CONTEXT_KEY]:{goal:String(command.goal||""),tabs:[context],source:"desktop-request",createdAt:new Date().toISOString()}});
+    return{context};
+  }
+  return{error:"Unsupported browser command."};
+}
+async function pollDesktopCommands(){
+  if(commandPollInFlight||!nativePort)return;
+  commandPollInFlight=true;
+  try{
+    const response=await bridgePost("/browser-command-poll",{clientId:commandClientId},true);
+    const command=response?.command;
+    if(!command?.id)return;
+    let result;
+    try{result=await executeDesktopCommand(command);}
+    catch(error){result={error:String(error)};}
+    await bridgePost("/browser-command-result",{commandId:command.id,result});
+  }catch(error){
+    // A temporarily closed desktop app is not fatal; the next poll retries.
+  }finally{commandPollInFlight=false;}
 }
 
 async function enqueue(payload){

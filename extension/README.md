@@ -19,6 +19,7 @@ The toolbar icon is intentionally informational only. There is no popup, side pa
 - The floating vertical reading rail navigates highlighted passages and can clear them.
 - Selecting text exposes the compact Copy action.
 - The extension keeps open-tab metadata locally and sends it to the desktop through Chrome Native Messaging.
+- From the desktop composer, open **Browser context** to request the active tab, choose a specific open tab, or explicitly capture a page. Page capture requires site access to have been granted in the extension settings.
 - Page content is captured only after you explicitly request a scan from the ScouterBird desktop app or use the selection context action.
 - Website access is permission-gated. Grant access only to sites you want ScouterBird to read.
 
@@ -34,7 +35,7 @@ This protects the bridge from ordinary websites and unrelated browser origins. I
 
 ## Privacy
 
-The extension tracks open-tab metadata locally. Page content is captured only after an explicit scan or selection action. A site permission is required before its page content can be read. You can revoke site access in Chrome's extension settings at any time.
+The extension tracks open-tab metadata locally. Page content is captured only after an explicit desktop capture request, scan, or selection action. Desktop-to-browser commands are polled over the authenticated Native Messaging bridge and return their result to the waiting desktop request. A site permission is required before its page content can be read. You can revoke site access in Chrome's extension settings at any time.
 
 ## Relevance highlights
 

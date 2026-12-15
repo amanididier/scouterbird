@@ -5,16 +5,17 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowUp, ChevronDown, ChevronUp, ClipboardPaste, Copy, FileText, Globe, Paperclip, Plus, RotateCcw, Square, TextCursorInput, X } from "lucide-react";
 import { toast } from "sonner";
 import { listen } from "@tauri-apps/api/event";
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { LogoMark } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
 import { getState, matchShortcut, openComposer, newConversation, uid, updateSettings, useStore, writeMessages, type Message } from "@/lib/store";
 import { streamDemo } from "@/lib/demo";
 import { streamAI } from "@/lib/ai";
 
-type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" | "browser" | "tab-list" };
+type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" | "browser" | "tab-list" | "browser-tab" };
 type BrowserContextPayload = { goal?: string; tabs?: { title?: string; url?: string; text?: string; pageText?: string }[]; createdAt?: string };
-type BrowserTabIndexPayload = { tabs?: { title?: string; url?: string; active?: boolean; pinned?: boolean; windowId?: number }[]; updatedAt?: string };
+type BrowserTabItem = { id: number; title?: string; url?: string; active?: boolean; pinned?: boolean; windowId?: number };
+type BrowserTabIndexPayload = { tabs?: BrowserTabItem[]; updatedAt?: string };
 const MAX_FILE = 200_000;
 
 
@@ -31,6 +32,8 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   const [ctx, setCtx] = useState<Ctx[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [browserMenuOpen, setBrowserMenuOpen] = useState(false);
+  const [browserTabs, setBrowserTabs] = useState<BrowserTabItem[]>([]);
   const [live, setLive] = useState<Message | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -87,6 +90,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     }).then((stop) => { if (cancelled) stop(); else unlisten = stop; });
     void listen<BrowserTabIndexPayload>("scouterbird://browser-tabs", (event) => {
       const tabs = event.payload.tabs ?? [];
+      setBrowserTabs(tabs);
       if (!tabs.length) return;
       const summary = tabs.map((tab, index) =>
         (index + 1) + ". " + (tab.active ? "[ACTIVE] " : "") + (tab.title || "Untitled tab") +
@@ -199,6 +203,33 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     }
   }
 
+
+  async function requestBrowserAction(action: string, tabId?: number) {
+    if (!isTauri()) { toast.error("Browser controls are available in the ScouterBird desktop app."); return; }
+    setBrowserMenuOpen(false);
+    try {
+      const result = await invoke<{ tab?: BrowserTabItem; context?: { title?: string; url?: string; text?: string }; error?: string; permissionRequired?: string }>("request_browser_action", { action, tabId });
+      if (result.error) {
+        if (result.permissionRequired) toast.error("Allow ScouterBird to access this site in your browser extension settings, then try again.");
+        else toast.error(result.error);
+        return;
+      }
+      if (result.tab) {
+        const tab = result.tab;
+        const summary = "Selected browser tab:\n" + (tab.title || "Untitled tab") + "\n" + (tab.url || "");
+        setCtx((current) => [...current.filter((item) => item.kind !== "browser-tab"), { id: uid(), label: tab.active ? "Active tab" : "Selected tab", text: summary, kind: "browser-tab" }]);
+        toast.success(tab.active ? "Active tab added" : "Selected tab added");
+      } else if (result.context) {
+        const page = result.context;
+        const pageText = "SOURCE: " + (page.title || "Browser page") + "\nURL: " + (page.url || "") + "\n" + (page.text || "");
+        setCtx((current) => [...current.filter((item) => item.kind !== "browser"), { id: uid(), label: "Captured page", text: pageText, kind: "browser" }]);
+        toast.success("Page captured and added to your next question");
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   async function copy(t: string, msg = "Copied") {
     await navigator.clipboard.writeText(t);
     toast.success(msg);
@@ -259,6 +290,29 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           )}
 
           <motion.div layout={!reduce} className="rounded-[22px] border border-border bg-card shadow-composer">
+
+            {browserMenuOpen && isTauri() && (
+              <div className="mx-3 mt-3 space-y-2 rounded-xl border border-border bg-background p-3 shadow-lg">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold">Browser context</span>
+                  <button aria-label="Close browser menu" className="icon-btn h-7 w-7" onClick={() => setBrowserMenuOpen(false)}><X className="h-3.5 w-3.5" /></button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button className="chip-btn rounded-lg border border-border px-2.5 py-1.5" onClick={() => void requestBrowserAction("get_active_tab")}>Use active tab</button>
+                  <button className="chip-btn rounded-lg border border-border px-2.5 py-1.5" onClick={() => void requestBrowserAction("capture_active_tab")}>Capture active page</button>
+                </div>
+                <div className="max-h-40 space-y-1 overflow-y-auto">
+                  {browserTabs.length ? browserTabs.map((tab) => (
+                    <div key={tab.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-secondary">
+                      <span className="min-w-0 flex-1 truncate text-xs" title={tab.url}>{tab.active ? "● " : ""}{tab.title || tab.url || "Untitled tab"}</span>
+                      <button className="text-[11px] text-muted-foreground hover:text-foreground" onClick={() => void requestBrowserAction("get_selected_tab", tab.id)}>Use</button>
+                      <button className="text-[11px] text-muted-foreground hover:text-foreground" onClick={() => void requestBrowserAction("capture_selected_tab", tab.id)}>Capture</button>
+                    </div>
+                  )) : <p className="px-2 py-2 text-xs text-muted-foreground">Open Chrome or Edge with the ScouterBird extension enabled to load your tabs.</p>}
+                </div>
+                <p className="text-[10px] text-muted-foreground">Page contents are read only when you choose Capture. Site access must already be granted.</p>
+              </div>
+            )}
             {ctx.length > 0 && (
               <div className="flex flex-wrap gap-1.5 px-3 pt-3">
                 {ctx.map((c) => (
@@ -286,6 +340,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
               <div className={cn("flex items-center gap-0.5", expanded ? "justify-between" : "contents")}>
                 <div className={cn("flex items-center gap-0.5", !expanded && "order-1")}>
                   <button aria-label="Add selected text from clipboard" className="icon-btn h-9 w-9" onClick={() => void pasteSelection()}><Plus className="h-[18px] w-[18px]" /></button>
+                  {isTauri() && <button aria-label="Browser context" aria-expanded={browserMenuOpen} className={cn("icon-btn h-9 w-9", browserMenuOpen && "bg-secondary")} onClick={() => setBrowserMenuOpen((value) => !value)}><Globe className="h-[18px] w-[18px]" /></button>}
                 </div>
                 <div className={cn("flex items-center gap-0.5", !expanded && "order-3")}>
                   <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
