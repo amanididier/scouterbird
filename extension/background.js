@@ -3,7 +3,7 @@ const CONTEXT_KEY="scouterBirdLatestContext";
 const OUTBOX_KEY="scouterBirdBridgeOutbox";
 const MAX_PAGE_TEXT=26000;
 const BRIDGE="http://127.0.0.1:17381";
-const readableTab=tab=>Boolean(tab?.id&&/^https?:\\/\\//i.test(tab.url||""));
+const readableTab=tab=>Boolean(tab?.id&&/^https?:\/\//i.test(tab.url||""));
 
 async function bridgePost(path,payload){
   const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),8000);
