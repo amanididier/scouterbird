@@ -106,6 +106,25 @@ fn set_composer_visible(app: tauri::AppHandle, visible: bool) -> Result<(), Stri
     Ok(())
 }
 #[tauri::command]
+fn resize_composer(app: tauri::AppHandle, width: u32, height: u32) -> Result<(), String> {
+    let win = app.get_webview_window("composer").ok_or("Composer window not found")?;
+    let w = width.clamp(420, 900);
+    let h = height.clamp(96, 720);
+    win.set_size(tauri::Size::Logical(tauri::LogicalSize::new(w as f64, h as f64))).map_err(|e| e.to_string())?;
+    if let Ok(cursor) = app.cursor_position() {
+        if let Ok(Some(mon)) = app.monitor_from_point(cursor.x, cursor.y) {
+            let area = mon.work_area();
+            let scale = mon.scale_factor();
+            let physical_w = (w as f64 * scale) as i32;
+            let physical_h = (h as f64 * scale) as i32;
+            let x = area.position.x + (area.size.width as i32 - physical_w) / 2;
+            let y = area.position.y + area.size.height as i32 - physical_h;
+            win.set_position(PhysicalPosition::new(x, y)).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+#[tauri::command]
 fn configure_global_shortcut(app: tauri::AppHandle, shortcut: String, paused: bool) -> Result<(), String> {
     let parsed = shortcut.parse::<Shortcut>().map_err(|e| format!("Invalid shortcut: {e}"))?;
     let manager = app.global_shortcut();
@@ -142,7 +161,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new()
             .with_handler(|app, _s, ev| if ev.state() == ShortcutState::Pressed { toggle_composer(app) })
             .build())
-        .invoke_handler(tauri::generate_handler![set_gemini_api_key, get_gemini_api_key, delete_gemini_api_key, lovable_chat, set_composer_visible, configure_global_shortcut])
+        .invoke_handler(tauri::generate_handler![set_gemini_api_key, get_gemini_api_key, delete_gemini_api_key, lovable_chat, set_composer_visible, configure_global_shortcut, resize_composer])
         .setup(|app| {
             app.global_shortcut().register("Ctrl+Space".parse::<Shortcut>()?)?;
             if let Ok(token) = ensure_bridge_token() { start_browser_bridge(app.handle().clone(), token); }
