@@ -1,25 +1,38 @@
 # ScouterBird browser companion
 
-This is an optional Chromium Manifest V3 extension. It reads only tabs the user explicitly asks it to scan, highlights relevant passages in-page, and forwards the extracted context to the running ScouterBird desktop app through Chrome Native Messaging.
+The Chromium extension keeps a live, local index of your open HTTP/HTTPS tabs. It updates when tabs open, close, change URL/title, or become active. The index contains tab metadata only; page contents are not collected in the background.
 
-## Development install
+## Install for development
 
 1. Open `chrome://extensions` (or `edge://extensions`).
 2. Enable Developer mode.
 3. Choose **Load unpacked** and select this `extension/` folder.
-4. Open the extension popup, enter a reading goal, and scan the current tab. Scanning other selected tabs prompts for each site's permission.
+4. Open ScouterBird desktop first so its local browser-context bridge is running.
+5. Open the extension popup and choose **Allow all websites** to grant optional page access, or grant access one site at a time when scanning the current tab.
 
-## Native messaging
+## Use it
 
-Build the Rust host in `native-host/` with `cargo build --release`. Install the executable and register `app.scouterbird.bridge.json` in the browser's NativeMessagingHosts registry/location. The manifest's `allowed_origins` must contain the extension ID shown by the browser.
+- **Current tab** reads the active website for the goal you enter.
+- **Selected tabs** reads only the checked tabs.
+- **All readable tabs** reads up to 40 open HTTP/HTTPS tabs you have permission to access.
+- When you submit a scan, the extension extracts the page text locally, sends the requested context to the running ScouterBird desktop app over `127.0.0.1:17381`, and adds it to the next composer question.
+- The AI does not receive the page content until you send your question from the composer.
+- The extension also offers a right-click action for selected text.
 
-The desktop app must be running for context forwarding. The native host reads the shared local bridge token created by ScouterBird and forwards user-requested page context to its loopback listener.
+Browser-internal pages such as `chrome://`, browser settings, and some protected pages cannot be read by extensions.
 
-## Reading markers
+## Local desktop bridge
 
-- Green: 80–100% relevance.
-- Blue: 66–79%.
-- Yellow: 50–65%.
-- Red: below 50% (low relevance, not automatically irrelevant).
+The Tauri app listens only on `127.0.0.1:17381` for requests originating from a Chrome extension. The bridge accepts a browser-context payload and emits it to the desktop composer. It does not expose a public network listener.
 
-The initial extension scorer uses transparent lexical matching against the reading goal. The captured page text and marked passages are sent to ScouterBird so its selected AI provider can reason over the content. It does not claim that local marker percentages are AI confidence scores.
+## Privacy
+
+The extension tracks open-tab metadata locally. Page content is captured only after you explicitly request a scan. Scans can include one tab, checked tabs, or all readable tabs. A site permission is required before its page content can be read. You can revoke site access in Chrome's extension settings at any time.
+
+## Relevance highlights
+
+When you provide a reading goal, the extension marks matching passages on each scanned page. The marker score is a local lexical relevance heuristic, not an AI confidence score:
+- Green: 80–100%
+- Blue: 66–79%
+- Yellow: 50–65%
+- Red: below 50%
