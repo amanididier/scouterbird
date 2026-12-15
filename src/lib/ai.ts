@@ -7,17 +7,28 @@ type ChatInput = { messages: Message[]; context: string; provider: ProviderId; m
 
 class AsyncTextQueue {
   private values: string[] = [];
-  private waiters: ((value: IteratorResult<string>) => void)[] = [];
+  private waiters: { resolve: (value: IteratorResult<string>) => void; reject: (error: Error) => void }[] = [];
   private ended = false;
   private failure: Error | null = null;
-  push(value: string) { const waiter = this.waiters.shift(); if (waiter) waiter({ value, done: false }); else this.values.push(value); }
-  close() { this.ended = true; while (this.waiters.length) this.waiters.shift()!({ value: "", done: true }); }
-  fail(error: Error) { this.failure = error; this.close(); }
+  push(value: string) {
+    const waiter = this.waiters.shift();
+    if (waiter) waiter.resolve({ value, done: false });
+    else this.values.push(value);
+  }
+  close() {
+    this.ended = true;
+    while (this.waiters.length) this.waiters.shift()!.resolve({ value: "", done: true });
+  }
+  fail(error: Error) {
+    this.failure = error;
+    this.ended = true;
+    while (this.waiters.length) this.waiters.shift()!.reject(error);
+  }
   async next(): Promise<IteratorResult<string>> {
     if (this.values.length) return { value: this.values.shift()!, done: false };
     if (this.failure) throw this.failure;
     if (this.ended) return { value: "", done: true };
-    return new Promise((resolve) => this.waiters.push(resolve));
+    return new Promise((resolve, reject) => this.waiters.push({ resolve, reject }));
   }
   [Symbol.asyncIterator]() { return { next: () => this.next() }; }
 }
