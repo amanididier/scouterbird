@@ -15,7 +15,7 @@ fn read_message(input: &mut impl Read) -> io::Result<Option<Value>> {
     serde_json::from_slice(&body).map(Some).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 fn write_message(output: &mut impl Write, value: &Value) -> io::Result<()> {
-    let body = serde_json::to_vec(value)?;
+    let body = serde_json::to_vec(value).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     output.write_all(&(body.len() as u32).to_le_bytes())?; output.write_all(&body)?; output.flush()
 }
 fn forward(value: &Value) -> Result<(), String> {
