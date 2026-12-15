@@ -109,7 +109,16 @@
       try { await navigator.clipboard.writeText(text); copy.textContent="Copied"; setTimeout(removeSelectionPill,900); }
       catch { const area=document.createElement("textarea"); area.value=text; document.body.append(area); area.select(); document.execCommand("copy"); area.remove(); copy.textContent="Copied"; setTimeout(removeSelectionPill,900); }
     });
-    pill.append(copy); document.documentElement.append(pill);
+    const send=document.createElement("button"); send.textContent="Send to ScouterBird";
+    send.addEventListener("mousedown", event => event.preventDefault());
+    send.addEventListener("click", () => {
+      send.disabled=true; send.textContent="Sending…";
+      chrome.runtime.sendMessage({type:"SB_CAPTURE_SELECTION",text,title:document.title,url:location.href}, result => {
+        if (chrome.runtime.lastError || !result?.ok) { send.disabled=false; send.textContent="Try again"; return; }
+        send.textContent="Sent"; setTimeout(removeSelectionPill,900);
+      });
+    });
+    pill.append(copy,send); document.documentElement.append(pill);
     const x=Math.max(8,Math.min(window.innerWidth-110,rect.left+rect.width/2-35));
     const y=Math.max(8,rect.top+window.scrollY-42);
     pill.style.left=(x+window.scrollX)+"px"; pill.style.top=y+"px"; selectionPill=pill;
