@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::{io::{Read, Write}, net::TcpStream, path::PathBuf, thread, time::Duration};
 use tauri::{menu::{Menu, MenuItem}, tray::TrayIconBuilder, Emitter, Manager, PhysicalPosition};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
 
 const SERVICE: &str = "app.scouterbird.desktop";
 const LOVABLE_ENDPOINT: &str = "https://id-preview--4726f3a5-fdb6-40f4-9301-32b839fc7fe4.lovable.app/api/chat";
@@ -133,6 +134,13 @@ fn resize_composer(app: tauri::AppHandle, width: u32, height: u32) -> Result<(),
     Ok(())
 }
 #[tauri::command]
+fn set_autostart(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    let manager = app.autolaunch();
+    if enabled { manager.enable().map_err(|e| e.to_string())?; }
+    else { manager.disable().map_err(|e| e.to_string())?; }
+    Ok(())
+}
+#[tauri::command]
 fn configure_global_shortcut(app: tauri::AppHandle, shortcut: String, paused: bool) -> Result<(), String> {
     let parsed = shortcut.parse::<Shortcut>().map_err(|e| format!("Invalid shortcut: {e}"))?;
     let manager = app.global_shortcut();
@@ -169,7 +177,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new()
             .with_handler(|app, _s, ev| if ev.state() == ShortcutState::Pressed { toggle_composer(app) })
             .build())
-        .invoke_handler(tauri::generate_handler![set_gemini_api_key, get_gemini_api_key, delete_gemini_api_key, lovable_chat, set_composer_visible, configure_global_shortcut, resize_composer])
+        .invoke_handler(tauri::generate_handler![set_gemini_api_key, get_gemini_api_key, delete_gemini_api_key, lovable_chat, set_composer_visible, configure_global_shortcut, resize_composer, set_autostart])
         .setup(|app| {
             app.global_shortcut().register("Ctrl+Space".parse::<Shortcut>()?)?;
             if let Ok(token) = ensure_bridge_token() { start_browser_bridge(app.handle().clone(), token); }
