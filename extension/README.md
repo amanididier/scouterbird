@@ -1,6 +1,6 @@
 # ScouterBird browser companion
 
-The Chromium extension keeps a live, local index of your open HTTP/HTTPS tabs. It updates when tabs open, close, change URL/title, or become active. The index contains tab metadata only; page contents are not collected in the background.
+The Chromium extension keeps a live index of your open HTTP/HTTPS tabs. It updates when tabs open, close, change URL/title, or become active, and syncs metadata-only titles and URLs to the running desktop app at startup, on tab changes, and every minute. Page contents are not collected in the background.
 
 ## Install for development
 
@@ -16,7 +16,7 @@ The Chromium extension keeps a live, local index of your open HTTP/HTTPS tabs. I
 - **Selected tabs** reads only the checked tabs.
 - **All readable tabs** reads up to 40 open HTTP/HTTPS tabs you have permission to access.
 - When you submit a scan, the extension extracts the page text locally, sends the requested context to the running ScouterBird desktop app over `127.0.0.1:17381`, and adds it to the next composer question.
-- The AI does not receive the page content until you send your question from the composer.
+- The AI can already see the live tab titles and URLs. It does not receive page content until you scan tabs and then send your question from the composer.
 - The extension also offers a right-click action for selected text.
 
 Browser-internal pages such as `chrome://`, browser settings, and some protected pages cannot be read by extensions.
