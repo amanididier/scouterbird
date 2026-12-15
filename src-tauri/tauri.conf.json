@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "ScouterBird", "width": 960, "height": 680, "visible": true, "center": true, "minWidth": 720, "minHeight": 520 },
+      { "label": "main", "title": "ScouterBird", "url": "/index.html", "width": 960, "height": 680, "visible": true, "center": true, "minWidth": 720, "minHeight": 520 },
       { "label": "composer", "title": "ScouterBird", "url": "/index.html?window=overlay", "width": 560, "height": 104, "decorations": false, "transparent": true, "alwaysOnTop": true, "skipTaskbar": true, "visible": false, "resizable": false, "shadow": true }
     ],
     "security": {
