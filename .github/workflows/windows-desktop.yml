@@ -37,6 +37,9 @@ jobs:
       - name: Run application tests
         run: bun run test
 
+      - name: Type-check the application
+        run: bunx tsc --noEmit
+
       - name: Build web assets
         run: bun run build
 
