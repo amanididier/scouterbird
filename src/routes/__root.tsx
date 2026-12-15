@@ -127,8 +127,9 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const overlay = useRouter().state.location.pathname === "/overlay";
-  if (overlay) return <QueryClientProvider client={queryClient}><ThemeSync /><Outlet /><Toaster position="top-center" /></QueryClientProvider>;
+  // Both native windows load the same packaged index.html. The query flag selects the overlay.
+  const overlay = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("window") === "overlay";
+  if (overlay) return <QueryClientProvider client={queryClient}><ThemeSync /><Composer /><Toaster position="top-center" /></QueryClientProvider>;
 
   return (
     <QueryClientProvider client={queryClient}>
