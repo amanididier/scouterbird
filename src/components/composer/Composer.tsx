@@ -42,10 +42,13 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const messages = [...(conv?.messages ?? []), ...(live ? [live] : [])];
+  const overlayWindow = isTauri() && new URLSearchParams(window.location.search).get("overlay") === "1";
 
   function setComposerVisibility(visible: boolean) {
     openComposer(visible);
-    if (isTauri()) void invoke("set_composer_visible", { visible });
+    // The main workspace owns its own composer. Only the dedicated overlay
+    // WebView should show or hide the native floating window.
+    if (overlayWindow) void invoke("set_composer_visible", { visible });
   }
   const hasResponse = messages.length > 0;
   const expanded = open || text.includes("\n") || text.length > 60 || ctx.length > 0;
@@ -71,7 +74,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   }, []);
 
   useEffect(() => {
-    if (!isTauri() || new URLSearchParams(window.location.search).get("overlay") !== "1") return;
+    if (!overlayWindow) return;
     let unlisten: (() => void) | undefined;
     let unlistenTabs: (() => void) | undefined;
     let unlistenVisibility: (() => void) | undefined;
