@@ -28,25 +28,43 @@ type State = { settings: Settings; conversations: Conversation[]; notes: Note[];
 const KEY = "scouterbird:v2";
 let state: State = { settings: DEFAULT_SETTINGS, conversations: [], notes: [], activeNoteId: null, activeId: null, composerOpen: false };
 let loaded = false;
+let storageListenerInstalled = false;
 const listeners = new Set<() => void>();
+
+function applyPersistedState(p: Partial<State>) {
+  state = {
+    ...state,
+    settings: { ...DEFAULT_SETTINGS, ...p.settings, shortcuts: { ...DEFAULT_SETTINGS.shortcuts, ...p.settings?.shortcuts } },
+    conversations: Array.isArray(p.conversations) ? p.conversations : [],
+    notes: Array.isArray(p.notes) ? p.notes : [],
+    activeNoteId: p.activeNoteId ?? null,
+    activeId: p.activeId ?? null,
+  };
+}
 
 function load() {
   if (loaded || typeof window === "undefined") return;
   loaded = true;
   try {
     const raw = localStorage.getItem(KEY) ?? localStorage.getItem("scouterbird:v1");
-    if (!raw) return;
-    const p = JSON.parse(raw) as Partial<State>;
-    state = {
-      ...state,
-      settings: { ...DEFAULT_SETTINGS, ...p.settings, shortcuts: { ...DEFAULT_SETTINGS.shortcuts, ...p.settings?.shortcuts } },
-      conversations: Array.isArray(p.conversations) ? p.conversations : [],
-      notes: Array.isArray(p.notes) ? p.notes : [],
-      activeNoteId: p.activeNoteId ?? null,
-      activeId: p.activeId ?? null,
-    };
+    if (raw) applyPersistedState(JSON.parse(raw) as Partial<State>);
   } catch {
     /* Keep the in-memory workspace available if stored data is damaged. */
+  }
+  if (!storageListenerInstalled) {
+    storageListenerInstalled = true;
+    // Tauri creates separate WebViews for the main workspace and composer.
+    // Their localStorage writes are shared, but each WebView has its own JS
+    // store instance. Apply sibling-window updates without writing them back.
+    window.addEventListener("storage", (event) => {
+      if (event.key !== KEY || !event.newValue) return;
+      try {
+        applyPersistedState(JSON.parse(event.newValue) as Partial<State>);
+        listeners.forEach((listener) => listener());
+      } catch {
+        /* Ignore malformed cross-window updates; keep the last valid state. */
+      }
+    });
   }
 }
 function persist() {
