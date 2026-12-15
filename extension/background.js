@@ -2,10 +2,23 @@ const TAB_KEY = "scouterBirdOpenTabs";
 const CONTEXT_KEY = "scouterBirdLatestContext";
 const MAX_PAGE_TEXT = 26000;
 function readableTab(tab){return Boolean(tab?.id && /^https?:\/\//i.test(tab.url||""));}
+async function forwardTabIndex(tabs){
+ try{
+  await fetch("http://127.0.0.1:17381/browser-tabs",{
+   method:"POST",headers:{"content-type":"application/json"},
+   body:JSON.stringify({tabs:tabs.map(({id,windowId,title,url,active,pinned,lastAccessed})=>({id,windowId,title,url,active,pinned,lastAccessed})),updatedAt:new Date().toISOString()})
+  });
+ }catch{}
+}
 async function syncOpenTabs(){
  const tabs=await chrome.tabs.query({});
  const snapshot=tabs.filter(readableTab).map(tab=>({id:tab.id,windowId:tab.windowId,title:tab.title||tab.url||"Untitled tab",url:tab.url,favIconUrl:tab.favIconUrl||"",active:Boolean(tab.active),pinned:Boolean(tab.pinned),lastAccessed:tab.lastAccessed||0}));
- await chrome.storage.local.set({[TAB_KEY]:snapshot}); return snapshot;
+ const previous=await chrome.storage.local.get(TAB_KEY);
+ if(JSON.stringify(previous[TAB_KEY]||[])!==JSON.stringify(snapshot)){
+  await chrome.storage.local.set({[TAB_KEY]:snapshot});
+  void forwardTabIndex(snapshot);
+ }
+ return snapshot;
 }
 chrome.runtime.onInstalled.addListener(async()=>{await syncOpenTabs();try{chrome.contextMenus.create({id:"scouterbird-ask-selection",title:"Ask ScouterBird about this selection",contexts:["selection"]});}catch{}});
 chrome.runtime.onStartup.addListener(()=>{void syncOpenTabs();});
