@@ -1,30 +1,48 @@
 # ScouterBird
 
-Build ScouterBird following the two attached documents: "MASTER BUILD PROMPT — UNIVERSAL AI COMPOSER" and "BRAND IDENTITY & PRODUCT NAMING — SCOUTERBIRD". Name the project ScouterBird.
+ScouterBird is a local-first desktop AI companion with a native universal composer, notes, conversation history, and a Chromium browser companion.
 
-This project was built with [Lovable](https://lovable.dev).
+## Windows desktop
 
-## Build with Lovable
+The Windows desktop app is built with Tauri 2. The composer uses **Google Gemini 3.8 Flash** by default and sends requests directly from the desktop app to Google's Gemini API. Your Gemini API key is stored in Windows Credential Manager; it is not written to the notes/conversation store or sent through a ScouterBird server.
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/4726f3a5-fdb6-40f4-9301-32b839fc7fe4).
+1. Download the latest Windows installer from [GitHub Releases](https://github.com/amanididier/scouterbird/releases).
+2. Open ScouterBird and go to **Settings → AI provider**.
+3. Paste your Gemini API key and choose **Save key securely**.
+4. Keep **Google Gemini** selected. The model is fixed to `gemini-3.8-flash`.
+5. Use **Test connection** before sending your first prompt.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+Demo mode remains available for interface testing and is always labelled as simulated.
+
+## Browser companion
+
+The Chromium extension is in `extension/`. It keeps a local index of open tab titles and URLs, then reads page contents only after you explicitly request a scan. It can scan the current tab, checked tabs, or up to 40 readable tabs after you grant website access.
+
+See [extension installation and privacy notes](extension/README.md).
 
 ## Development
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Requirements: Bun, Rust stable, and the Windows WebView2 runtime for desktop development.
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+git clone https://github.com/amanididier/scouterbird.git
+cd scouterbird
+bun install
+bun run dev
 ```
 
-## Browser extension
+Build the Windows desktop app:
 
-The Chromium extension is in `extension/`. It maintains a live local index of open tabs and only reads page contents after you explicitly request a scan. It can scan the current tab, checked tabs, or up to 40 readable tabs, then attach their source URLs and text to the next ScouterBird composer question when the desktop app is running.
+```sh
+bun run tauri build --bundles nsis
+```
 
-See [extension installation and privacy notes](extension/README.md). A GitHub Actions workflow packages the folder as a ZIP artifact whenever the extension changes on `main`.
+Run the test suite:
+
+```sh
+bun run test
+```
+
+## Releases and updates
+
+Every push to `main` runs the Windows desktop build and uploads a 30-day installer artifact to GitHub Actions. Push a version tag such as `v0.2.0` to publish a GitHub Release with the Windows installer attached. The app's **Settings → About** page checks GitHub Releases for a newer version and links to its download page.
