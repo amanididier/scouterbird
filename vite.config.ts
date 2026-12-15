@@ -11,10 +11,9 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
   vite: { server: { host: "127.0.0.1", port: 1420, strictPort: true } },
-  nitro: { prerender: { routes: ["/", "/history", "/settings", "/overlay"], crawlLinks: true, failOnError: false } },
   tanstackStart: {
-    // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
-    // nitro/vite builds from this
+    // Generate a static HTML shell for Tauri instead of relying on route prerendering.
+    spa: { enabled: true, prerender: { outputPath: "/index.html", retryCount: 2 } },
     server: { entry: "server" },
   },
 });
