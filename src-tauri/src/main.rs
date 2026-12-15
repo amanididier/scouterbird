@@ -124,15 +124,20 @@ fn install_native_messaging_host(app: &tauri::AppHandle) -> Result<(), String> {
             let manifest_path = manifest_dir.join("scouterbird-browser-host.json");
             std::fs::write(&manifest_path, serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
             let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-            let (key, _) = hkcu.create_subkey(format!("Software\\Google\\Chrome\\NativeMessagingHosts\\{NATIVE_HOST_NAME}")).map_err(|e| e.to_string())?;
-            key.set_value("", &manifest_path.to_string_lossy().to_string()).map_err(|e| e.to_string())?;
+            for browser in ["Google\\Chrome", "Microsoft\\Edge"] {
+                let (key, _) = hkcu.create_subkey(format!("Software\\{browser}\\NativeMessagingHosts\\{NATIVE_HOST_NAME}")).map_err(|e| e.to_string())?;
+                key.set_value("", &manifest_path.to_string_lossy().to_string()).map_err(|e| e.to_string())?;
+            }
         }
         #[cfg(target_os = "macos")]
         {
             let home = std::env::var_os("HOME").ok_or("Could not locate the current user's home folder")?;
-            let manifest_dir = std::path::PathBuf::from(home).join("Library/Application Support/Google/Chrome/NativeMessagingHosts");
-            std::fs::create_dir_all(&manifest_dir).map_err(|e| e.to_string())?;
-            std::fs::write(manifest_dir.join(format!("{NATIVE_HOST_NAME}.json")), serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            let home = std::path::PathBuf::from(home);
+            for browser_dir in ["Google/Chrome", "Microsoft Edge"] {
+                let manifest_dir = home.join("Library/Application Support").join(browser_dir).join("NativeMessagingHosts");
+                std::fs::create_dir_all(&manifest_dir).map_err(|e| e.to_string())?;
+                std::fs::write(manifest_dir.join(format!("{NATIVE_HOST_NAME}.json")), serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            }
         }
     }
     Ok(())
