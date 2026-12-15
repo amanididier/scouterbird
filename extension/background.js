@@ -20,8 +20,18 @@ async function syncOpenTabs(){
  }
  return snapshot;
 }
-chrome.runtime.onInstalled.addListener(async()=>{await syncOpenTabs();try{chrome.contextMenus.create({id:"scouterbird-ask-selection",title:"Ask ScouterBird about this selection",contexts:["selection"]});}catch{}});
-chrome.runtime.onStartup.addListener(()=>{void syncOpenTabs();});
+chrome.runtime.onInstalled.addListener(async()=>{
+ const tabs=await syncOpenTabs();void forwardTabIndex(tabs);
+ chrome.alarms.create("scouterbird-tab-sync",{periodInMinutes:1});
+ try{chrome.contextMenus.create({id:"scouterbird-ask-selection",title:"Ask ScouterBird about this selection",contexts:["selection"]});}catch{}
+});
+chrome.runtime.onStartup.addListener(()=>{
+ chrome.alarms.create("scouterbird-tab-sync",{periodInMinutes:1});
+ void syncOpenTabs().then(forwardTabIndex);
+});
+chrome.alarms.onAlarm.addListener(alarm=>{
+ if(alarm.name==="scouterbird-tab-sync")void syncOpenTabs().then(forwardTabIndex);
+});
 chrome.tabs.onCreated.addListener(()=>{void syncOpenTabs();});
 chrome.tabs.onRemoved.addListener(()=>{void syncOpenTabs();});
 chrome.tabs.onReplaced.addListener(()=>{void syncOpenTabs();});
@@ -52,7 +62,7 @@ async function forwardToDesktop(payload){
 }
 
 chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
- if(message?.type==="SB_GET_TABS"){syncOpenTabs().then(tabs=>sendResponse({tabs}));return true;}
+ if(message?.type==="SB_GET_TABS"){syncOpenTabs().then(tabs=>{void forwardTabIndex(tabs);sendResponse({tabs});});return true;}
  if(message?.type==="SB_SCAN_TABS"){
   (async()=>{
    const allTabs=await chrome.tabs.query({}),requested=new Set((message.tabIds||[]).map(Number));
