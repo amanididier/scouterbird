@@ -6,7 +6,7 @@ import { ArrowUp, BookOpen, ChevronDown, ChevronUp, ClipboardPaste, Copy, FileTe
 import { toast } from "sonner";
 import { LogoMark } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
-import { getState, matchShortcut, openComposer, newConversation, uid, useStore, writeMessages, type Message } from "@/lib/store";
+import { getState, matchShortcut, openComposer, newConversation, setState, uid, useStore, writeMessages, type Message } from "@/lib/store";
 import { streamDemo } from "@/lib/demo";
 import { streamAI, isTauri } from "@/lib/ai";
 import { invoke } from "@tauri-apps/api/core";
@@ -62,7 +62,7 @@ export function Composer() {
     if (!isTauri()) return;
     let unlistenState: (() => void) | undefined;
     let unlistenContext: (() => void) | undefined;
-    void listen<boolean>("scouterbird://composer-state", (event) => openComposer(event.payload)).then((fn) => { unlistenState = fn; });
+    void listen<boolean>("scouterbird://composer-state", (event) => setState((state) => ({ ...state, composerOpen: event.payload }))).then((fn) => { unlistenState = fn; });
     void listen<{ goal?: string; tabs?: { title?: string; url?: string; text?: string; pageText?: string }[] }>("scouterbird://browser-context", (event) => {
       const payload = event.payload;
       const pages = (payload.tabs ?? []).map((tab) => ({
