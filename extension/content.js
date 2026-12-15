@@ -21,7 +21,11 @@
   function showRail(items){
     document.getElementById("scout-bird-rail")?.remove();
     const rail=document.createElement("div");rail.id="scout-bird-rail";
-    const title=document.createElement("strong");title.textContent="ScouterBird";rail.append(title);
+    const title=document.createElement("strong");title.textContent="ScouterBird";title.style.cursor="move";rail.append(title);
+    let drag=null;
+    title.addEventListener("pointerdown",(event)=>{event.preventDefault();const box=rail.getBoundingClientRect();drag={x:event.clientX,y:event.clientY,left:box.left,top:box.top};title.setPointerCapture(event.pointerId);});
+    title.addEventListener("pointermove",(event)=>{if(!drag)return;rail.style.right="auto";rail.style.left=Math.max(4,drag.left+event.clientX-drag.x)+"px";rail.style.top=Math.max(4,drag.top+event.clientY-drag.y)+"px";});
+    title.addEventListener("pointerup",()=>{drag=null;});
     const summary=document.createElement("span");summary.style.cssText="padding:0 5px;color:#666";summary.textContent=items.length+" passages";rail.append(summary);
     [["green","#39a66a"],["blue","#4b9ee8"],["yellow","#e4b642"],["red","#d96f6f"]].forEach(([name,color])=>{
       const count=items.filter(x=>x.color===name).length;if(!count)return;
