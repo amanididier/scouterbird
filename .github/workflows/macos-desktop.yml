@@ -61,7 +61,7 @@ jobs:
         run: node scripts/native-host-smoke.mjs "src-tauri/target/$SCOUTERBIRD_TARGET/release/scouterbird" "native-host/target/$SCOUTERBIRD_TARGET/release/scouterbird-native-host"
       - uses: actions/upload-artifact@v4
         with:
-          name: scouterbird-macos-arm64
+          name: scouterbird-macos
           path: src-tauri/target/*-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
           retention-days: 30
