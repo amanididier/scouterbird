@@ -4,7 +4,7 @@ import mammoth from "mammoth";
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
-const MAX_EXTRACTED_CHARS = 500_000;
+const MAX_EXTRACTED_CHARS = 50_000;
 
 export async function extractDocumentText(file: File): Promise<string> {
   const name = file.name.toLowerCase();
