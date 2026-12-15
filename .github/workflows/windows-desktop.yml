@@ -36,6 +36,13 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
+      - name: Build authenticated browser native messaging host
+        run: cargo build --release --manifest-path native-host/Cargo.toml
+      - name: Stage native host as a desktop bundle resource
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "src-tauri/resources" | Out-Null
+          Copy-Item "native-host/target/release/scouterbird-native-host.exe" "src-tauri/resources/scouterbird-native-host.exe" -Force
       - name: Install JavaScript dependencies
         run: bun install
 
@@ -58,7 +65,7 @@ jobs:
       - name: Build native Windows desktop installer
         run: bun run tauri build --bundles nsis
 
-      - name: Smoke test native app and browser bridge
+      - name: Smoke test authenticated native messaging bridge
         shell: pwsh
         run: |
           $exe = Resolve-Path "src-tauri/target/release/scouterbird.exe"
@@ -66,21 +73,33 @@ jobs:
           try {
             $ready = $false
             for ($i = 0; $i -lt 30; $i++) {
-              if ($process.HasExited) { throw "ScouterBird exited before the local bridge became ready." }
+              if ($process.HasExited) { throw "ScouterBird exited before its authenticated bridge became ready." }
               try {
-                $health = Invoke-RestMethod -Uri "http://127.0.0.1:17381/health" -Headers @{ Origin = "chrome-extension://scouterbird-smoke-test" } -TimeoutSec 2
-                if ($health.ok -eq $true) { $ready = $true; break }
-              } catch { }
+                Invoke-RestMethod -Uri "http://127.0.0.1:17381/health" -TimeoutSec 2 | Out-Null
+              } catch {
+                if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401) { $ready = $true; break }
+              }
               Start-Sleep -Seconds 2
             }
-            if (-not $ready) { throw "The native browser bridge did not become ready on port 17381." }
-            $tabsBody = @{ tabs = @(@{ title = "Smoke test"; url = "https://example.com"; active = $true }) } | ConvertTo-Json -Depth 5 -Compress
-            $tabs = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:17381/browser-tabs" -Headers @{ Origin = "chrome-extension://scouterbird-smoke-test" } -ContentType "application/json" -Body $tabsBody
-            if ($tabs.ok -ne $true) { throw "The browser tab metadata event was not accepted." }
-            $contextBody = @{ goal = "CI smoke test"; tabs = @(@{ title = "Smoke test"; url = "https://example.com"; text = "ScouterBird bridge runtime test." }) } | ConvertTo-Json -Depth 5 -Compress
-            $context = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:17381/browser-context" -Headers @{ Origin = "chrome-extension://scouterbird-smoke-test" } -ContentType "application/json" -Body $contextBody
-            if ($context.ok -ne $true) { throw "The browser page context event was not accepted." }
-            Write-Host "Native app stayed running; health, tab-index and page-context bridge requests passed."
+            if (-not $ready) { throw "The local bridge did not reject an unauthenticated request as expected." }
+
+            $request = @{ type = "bridge_request"; id = [guid]::NewGuid().ToString(); path = "/browser-tabs"; payload = @{ tabs = @(@{ title = "Native host smoke test"; url = "https://example.com"; active = $true }) } } | ConvertTo-Json -Depth 8 -Compress
+            $body = [Text.Encoding]::UTF8.GetBytes($request)
+            $frame = New-Object byte[] ($body.Length + 4)
+            [BitConverter]::GetBytes([uint32]$body.Length).CopyTo($frame, 0)
+            $body.CopyTo($frame, 4)
+            $inputPath = Join-Path $env:TEMP "scouterbird-native-host-input.bin"
+            $outputPath = Join-Path $env:TEMP "scouterbird-native-host-output.bin"
+            [IO.File]::WriteAllBytes($inputPath, $frame)
+            $host = Resolve-Path "native-host/target/release/scouterbird-native-host.exe"
+            $hostProcess = Start-Process -FilePath $host -PassThru -Wait -RedirectStandardInput $inputPath -RedirectStandardOutput $outputPath
+            if ($hostProcess.ExitCode -ne 0) { throw "Native messaging host exited with code $($hostProcess.ExitCode)." }
+            $replyBytes = [IO.File]::ReadAllBytes($outputPath)
+            if ($replyBytes.Length -lt 4) { throw "Native messaging host returned no framed response." }
+            $replyLength = [BitConverter]::ToUInt32($replyBytes, 0)
+            $reply = [Text.Encoding]::UTF8.GetString($replyBytes, 4, $replyLength) | ConvertFrom-Json
+            if ($reply.ok -ne $true -or $reply.acknowledged -ne $true) { throw "Authenticated native host delivery failed: $($reply.error)" }
+            Write-Host "Unauthenticated loopback request rejected; native host authenticated and delivered a tab event."
           } finally {
             Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
           }
