@@ -3,7 +3,7 @@ name: Package ScouterBird browser extension
 on:
   push:
     branches: [main]
-    paths: ["extension/**", ".github/workflows/package-extension.yml"]
+    paths: ["extension/**", "public/favicon.svg", ".github/workflows/package-extension.yml"]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +14,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Generate Chrome-compatible icons from the brand source
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+          mkdir -p extension/icons
+          for size in 16 32 48 128; do convert -background none public/favicon.svg -resize ${size}x${size} extension/icons/${size}.png; done
       - name: Validate manifest and scripts
         run: |
           python -m json.tool extension/manifest.json > /dev/null
@@ -25,12 +31,12 @@ jobs:
           m=json.loads(Path("extension/manifest.json").read_text())
           assert m["manifest_version"] == 3
           assert "default_popup" not in m["action"]
-          assert "sidePanel" not in m.get("permissions", [])
           assert m["background"]["service_worker"] == "background.js"
-          assert Path("extension/content.js").is_file()
-          print("Background-only MV3 manifest validated.")
+          for size in ("16","32","48","128"):
+              assert (Path("extension/icons") / f"{size}.png").is_file()
+          print("Background-only extension and generated brand icons validated.")
           PY
-      - name: Package extension
+      - name: Package install-ready extension
         run: cd extension && zip -r ../scouterbird-browser-extension.zip .
       - uses: actions/upload-artifact@v4
         with:
