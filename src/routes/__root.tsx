@@ -154,7 +154,7 @@ function RootComponent() {
           <Outlet />
         </main>
       </div>
-      {!isTauri() && <Composer />}
+      {typeof window !== "undefined" && !isTauri() && <Composer />}
       <Toaster position="top-center" />
     </QueryClientProvider>
   );
