@@ -39,6 +39,33 @@ jobs:
       - name: Build native Windows desktop installer
         run: bun run tauri build --bundles nsis
 
+      - name: Smoke test native app and browser bridge
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path "src-tauri/target/release/scouterbird.exe"
+          $process = Start-Process -FilePath $exe -PassThru
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              if ($process.HasExited) { throw "ScouterBird exited before the local bridge became ready." }
+              try {
+                $health = Invoke-RestMethod -Uri "http://127.0.0.1:17381/health" -Headers @{ Origin = "chrome-extension://scouterbird-smoke-test" } -TimeoutSec 2
+                if ($health.ok -eq $true) { $ready = $true; break }
+              } catch { }
+              Start-Sleep -Seconds 2
+            }
+            if (-not $ready) { throw "The native browser bridge did not become ready on port 17381." }
+            $tabsBody = @{ tabs = @(@{ title = "Smoke test"; url = "https://example.com"; active = $true }) } | ConvertTo-Json -Depth 5 -Compress
+            $tabs = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:17381/browser-tabs" -Headers @{ Origin = "chrome-extension://scouterbird-smoke-test" } -ContentType "application/json" -Body $tabsBody
+            if ($tabs.ok -ne $true) { throw "The browser tab metadata event was not accepted." }
+            $contextBody = @{ goal = "CI smoke test"; tabs = @(@{ title = "Smoke test"; url = "https://example.com"; text = "ScouterBird bridge runtime test." }) } | ConvertTo-Json -Depth 5 -Compress
+            $context = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:17381/browser-context" -Headers @{ Origin = "chrome-extension://scouterbird-smoke-test" } -ContentType "application/json" -Body $contextBody
+            if ($context.ok -ne $true) { throw "The browser page context event was not accepted." }
+            Write-Host "Native app stayed running; health, tab-index and page-context bridge requests passed."
+          } finally {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+          }
+
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
