@@ -77,14 +77,15 @@ jobs:
       - name: Prepare easy-to-find release package
         shell: bash
         run: |
-          mkdir -p release/package
+          mkdir -p release/package/Browser-Integration
           if [[ "${{ runner.os }}" == "Windows" ]]; then
             installer="$(find src-tauri/target/${{ matrix.target }}/release/bundle -type f -name '*.exe' | head -n 1)"
             test -n "$installer"
             cp "$installer" release/package/ScouterBird-Setup.exe
-            cp release/native-host/scouterbird-native-host.exe release/package/ 2>/dev/null || true
-            printf 'Run ScouterBird-Setup.exe to install ScouterBird. The native host is included for browser integration.\n' > release/package/README.txt
-            (cd release/package && 7z a ../ScouterBird-Windows.zip .)
+            cp release/native-host/scouterbird-native-host.exe release/package/Browser-Integration/ 2>/dev/null || true
+            cp native-host/install-windows.ps1 release/package/Browser-Integration/
+            (cd extension && 7z a ../release/package/Browser-Integration/ScouterBird-Chrome-Extension.zip .)
+            printf '1. Run ScouterBird-Setup.exe. 2. Open ScouterBird. 3. Browser integration is optional; see Browser-Integration for the Chrome extension and bridge installer. Do not launch the native host manually.\n' > release/package/README.txt
           else
             installer="$(find src-tauri/target/${{ matrix.target }}/release/bundle -type f -name '*.dmg' | head -n 1)"
             test -n "$installer"
@@ -95,9 +96,7 @@ jobs:
         with:
           name: scouterbird-${{ matrix.artifact }}
           path: |
-            release/ScouterBird-Windows.zip
-            release/package/*.dmg
-            release/native-host/**
+            release/package/**
           if-no-files-found: error
 
   publish-release:
@@ -110,6 +109,12 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
+      - name: Assemble single-layer Windows download
+        shell: bash
+        run: |
+          if [[ -f release-assets/ScouterBird-Setup.exe ]]; then
+            (cd release-assets && zip -r ScouterBird-Windows.zip ScouterBird-Setup.exe README.txt Browser-Integration)
+          fi
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
