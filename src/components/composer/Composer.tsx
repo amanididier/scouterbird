@@ -37,7 +37,7 @@ export function Composer() {
 
   const messages = [...(conv?.messages ?? []), ...(live ? [live] : [])];
   const hasResponse = messages.length > 0;
-  const expanded = text.includes("\n") || text.length > 60 || ctx.length > 0;
+  const expanded = text.includes("\n") || text.length > 120 || ctx.length > 0;
   useEffect(() => { setCtx([]); }, [activeId]);
 
   // Global keyboard handling (in the desktop app the open shortcut is registered system-wide by Tauri).
