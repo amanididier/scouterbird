@@ -4,6 +4,8 @@ import { z } from "zod";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { LogoMark } from "@/components/brand/Logo";
+import { getVersion } from "@tauri-apps/api/app";
+import { deleteGeminiKey, hasGeminiKey, isTauri, saveGeminiKey, streamAI } from "@/lib/ai";
 import { cn } from "@/lib/utils";
 import {
   clearHistory, DEFAULT_SETTINGS, eventToCombo, findConflicts, openComposer, setState, uid, updateSettings, useStore,
@@ -73,42 +75,135 @@ function Seg<T extends string>({ value, options, onChange }: { value: T; options
 }
 
 const PROVIDERS = [
-  { id: "lovable", name: "Lovable AI", sub: "GPT-6 Astra through the Lovable AI Gateway. No key needed.", ready: true },
+  { id: "gemini", name: "Google Gemini", sub: "Gemini 3.8 Flash · Your key stays in Windows Credential Manager.", ready: true },
+  { id: "lovable", name: "Lovable AI", sub: "Hosted AI gateway for the web preview.", ready: true },
   { id: "demo", name: "Demo mode", sub: "Deterministic, clearly labelled sample responses.", ready: true },
-  { id: "gemini", name: "Google Gemini", sub: "Bring your own key — stored in the OS keychain by the desktop app.", ready: false },
-  { id: "openai-compatible", name: "OpenAI-compatible", sub: "Any provider with an OpenAI-style API — desktop app only.", ready: false },
 ] as const;
 
 function AiTab() {
   const s = useStore((x) => x.settings);
+  const desktop = isTauri();
   const [status, setStatus] = useState<"idle" | "testing" | "ok" | "fail">("idle");
+  const [keyValue, setKeyValue] = useState("");
+  const [keySaved, setKeySaved] = useState(false);
+  const [keyBusy, setKeyBusy] = useState(false);
+
+  useEffect(() => {
+    if (desktop) {
+      void hasGeminiKey().then(setKeySaved).catch(() => setKeySaved(false));
+      if (s.provider !== "gemini" && s.provider !== "demo") updateSettings({ provider: "gemini", model: "gemini-3.8-flash" });
+    } else if (s.provider === "gemini" || s.provider === "openai-compatible") {
+      updateSettings({ provider: "lovable", model: "openai/gpt-6-astra" });
+    }
+  }, [desktop, s.provider]);
+
+  async function saveKey() {
+    if (!keyValue.trim()) return;
+    setKeyBusy(true);
+    try {
+      await saveGeminiKey(keyValue.trim());
+      setKeyValue("");
+      setKeySaved(true);
+      updateSettings({ provider: "gemini", model: "gemini-3.8-flash" });
+      setStatus("idle");
+      toast.success("Gemini key saved securely in Windows Credential Manager.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save the Gemini key.");
+    } finally {
+      setKeyBusy(false);
+    }
+  }
+
+  async function removeKey() {
+    setKeyBusy(true);
+    try {
+      await deleteGeminiKey();
+      setKeySaved(false);
+      setKeyValue("");
+      setStatus("idle");
+      toast.success("Gemini key removed from Windows Credential Manager.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not remove the Gemini key.");
+    } finally {
+      setKeyBusy(false);
+    }
+  }
+
   async function test() {
     if (s.provider === "demo") { setStatus("ok"); return; }
     setStatus("testing");
+    const controller = new AbortController();
     try {
-      const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: "Reply with: OK" }] }) });
-      const t = await r.text();
-      setStatus(r.ok && t.trim() && !t.includes("SB_ERROR") ? "ok" : "fail");
-    } catch { setStatus("fail"); }
+      let answer = "";
+      for await (const chunk of streamAI({
+        messages: [{ id: "connection-test", role: "user", content: "Reply with exactly: OK" }],
+        context: "",
+        provider: s.provider,
+        model: s.provider === "gemini" ? "gemini-3.8-flash" : s.model,
+        signal: controller.signal,
+      })) answer += chunk;
+      if (!answer.trim()) throw new Error("The provider returned an empty response.");
+      setStatus("ok");
+      toast.success("AI connection verified.");
+    } catch (error) {
+      setStatus("fail");
+      toast.error(error instanceof Error ? error.message : "Couldn't reach the AI provider.");
+    }
   }
+
+  const visibleProviders = PROVIDERS.filter((provider) =>
+    desktop ? provider.id !== "lovable" : provider.id !== "gemini"
+  );
+
   return (
     <div>
       <div className="grid gap-2">
-        {PROVIDERS.map((p) => (
-          <button key={p.id} disabled={!p.ready} onClick={() => { updateSettings({ provider: p.id }); setStatus("idle"); }}
-            className={cn("flex items-center justify-between rounded-xl border px-4 py-3 text-left disabled:opacity-50", s.provider === p.id ? "border-ring bg-accent" : "border-border")}>
+        {visibleProviders.map((p) => (
+          <button key={p.id} onClick={() => {
+            updateSettings(p.id === "gemini"
+              ? { provider: "gemini", model: "gemini-3.8-flash" }
+              : p.id === "lovable"
+                ? { provider: "lovable", model: "openai/gpt-6-astra" }
+                : { provider: "demo" });
+            setStatus("idle");
+          }} className={cn("flex items-center justify-between rounded-xl border px-4 py-3 text-left", s.provider === p.id ? "border-ring bg-accent" : "border-border")}>
             <span><span className="block text-sm font-medium">{p.name}</span><span className="text-xs text-muted-foreground">{p.sub}</span></span>
-            {!p.ready && <span className="text-[11px] text-muted-foreground">Desktop app</span>}
+            {s.provider === p.id && <span className="text-[11px] font-medium">Selected</span>}
           </button>
         ))}
       </div>
+
+      {desktop && (
+        <section className="mt-6 rounded-xl border border-border p-4">
+          <div className="text-sm font-medium">Gemini API key</div>
+          <p className="mt-1 text-xs text-muted-foreground">Saved in Windows Credential Manager, not in your notes or conversation storage. ScouterBird sends it directly to Google's Gemini API when you chat.</p>
+          <input
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            value={keyValue}
+            onChange={(event) => setKeyValue(event.target.value)}
+            placeholder={keySaved ? "A key is saved — enter a new key to replace it" : "Paste your Gemini API key"}
+            aria-label="Gemini API key"
+            className="mt-3 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-hidden focus:border-ring"
+          />
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button disabled={!keyValue.trim() || keyBusy} onClick={() => void saveKey()} className="rounded-full bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground disabled:opacity-50">{keyBusy ? "Saving…" : "Save key securely"}</button>
+            {keySaved && <button disabled={keyBusy} onClick={() => void removeKey()} className="rounded-full border border-border px-3.5 py-2 text-xs disabled:opacity-50">Remove saved key</button>}
+            <span className="text-xs text-muted-foreground">{keySaved ? "Key saved" : "No key saved yet"}</span>
+          </div>
+        </section>
+      )}
+
       <div className="mt-6">
-        <Row title="Model" sub={s.provider === "demo" ? "Simulated responses" : "openai/gpt-6-astra"}><span className="text-sm">{s.provider === "demo" ? "Demo" : "GPT-6 Astra"}</span></Row>
-        <Toggle k="streaming" title="Stream responses" sub="Show answers word by word as they arrive." />
-        <Row title="Connection" sub={{ idle: "Not tested yet", testing: "Testing…", ok: "Connected", fail: "Couldn't reach the provider" }[status]}>
-          <button onClick={() => void test()} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary">Test connection</button>
+        <Row title="Model" sub={s.provider === "gemini" ? "Fixed, verified Gemini model ID" : s.provider === "demo" ? "Simulated responses" : "Web preview gateway"}>
+          <span className="text-sm font-medium">{s.provider === "gemini" ? "gemini-3.8-flash" : s.provider === "demo" ? "Demo" : "GPT-6 Astra"}</span>
         </Row>
-        <Row title="Usage" sub="Lovable AI usage is billed to this workspace's AI credits."><span className="text-xs text-muted-foreground">—</span></Row>
+        <Toggle k="streaming" title="Stream responses" sub="Show answers as they arrive." />
+        <Row title="Connection" sub={{ idle: "Not tested yet", testing: "Testing…", ok: "Connected", fail: "Connection failed — see the error message" }[status]}>
+          <button onClick={() => void test()} disabled={status === "testing"} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary disabled:opacity-50">Test connection</button>
+        </Row>
+        <Row title="Usage" sub={s.provider === "gemini" ? "Usage and quotas are managed by Google for your API key." : "Web preview provider usage."}><span className="text-xs text-muted-foreground">Provider dashboard</span></Row>
       </div>
     </div>
   );
@@ -204,13 +299,66 @@ function TestingTab() {
   );
 }
 
+function UpdateCheck() {
+  const [current, setCurrent] = useState("0.2.0");
+  const [latest, setLatest] = useState<{ tag_name: string; html_url: string; name?: string } | null>(null);
+  const [status, setStatus] = useState("Checking for updates…");
+
+  async function check() {
+    setStatus("Checking for updates…");
+    try {
+      const currentVersion = isTauri() ? await getVersion() : "0.2.0";
+      setCurrent(currentVersion);
+      const response = await fetch("https://api.github.com/repos/amanididier/scouterbird/releases/latest", {
+        headers: { Accept: "application/vnd.github+json" },
+      });
+      if (response.status === 404) {
+        setLatest(null);
+        setStatus("No public release yet. New releases will be checked here automatically.");
+        return;
+      }
+      if (!response.ok) throw new Error("GitHub release check failed.");
+      const release = await response.json() as { tag_name: string; html_url: string; name?: string };
+      setLatest(release);
+      const numbers = (value: string) => value.replace(/^v/, "").split(".").map((part) => Number.parseInt(part, 10) || 0);
+      const a = numbers(release.tag_name);
+      const b = numbers(currentVersion);
+      const newer = a.some((part, index) => part > (b[index] ?? 0) && a.slice(0, index).every((n, i) => n === b[i])) ||
+        b.some((part, index) => (a[index] ?? 0) < part && b.slice(0, index).every((n, i) => n === a[i]));
+      setStatus(newer ? "A newer ScouterBird release is available." : "You're using the latest published version.");
+    } catch {
+      setStatus("Couldn't check right now. Check your internet connection and try again.");
+    }
+  }
+
+  useEffect(() => { void check(); }, []);
+
+  return (
+    <div className="mt-7 w-full border-t border-border pt-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="text-sm font-medium">Software updates</div>
+          <p className="mt-1 text-xs text-muted-foreground">Installed version: {current}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{status}</p>
+        </div>
+        <button onClick={() => void check()} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary">Check now</button>
+      </div>
+      {latest && <div className="mt-3 flex items-center justify-between gap-3 rounded-lg bg-secondary/60 px-3 py-2">
+        <span className="text-xs font-medium">{latest.name || latest.tag_name}</span>
+        <a href={latest.html_url} target="_blank" rel="noreferrer" className="text-xs font-medium text-link underline underline-offset-2">View release</a>
+      </div>}
+    </div>
+  );
+}
+
 function AboutTab() {
   return (
     <div className="flex flex-col items-start">
       <LogoMark className="h-14 w-14 text-foreground" />
       <h2 className="mt-4 text-lg font-semibold">ScouterBird</h2>
-      <p className="text-xs text-muted-foreground">Version 0.1.0 · Web preview</p>
+      <p className="text-xs text-muted-foreground">Version 0.2.0 · Windows desktop</p>
       <p className="mt-4 max-w-md text-sm text-muted-foreground">A universal AI companion that comes to you, across every app on your desktop. Conversations and settings stay on this device.</p>
+      <UpdateCheck />
     </div>
   );
 }
