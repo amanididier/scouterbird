@@ -102,7 +102,7 @@ export function Composer() {
   async function run(history: Message[]) {
     const s = getState().settings;
     const isDemo = s.provider === "demo";
-    const context = ctx.map((c) => `[${c.label}]\n${c.text}`).join("\n\n");
+    const context = ctx.map((c) => `[${c.label}]\n${c.text}`).join("\n\n").slice(0, 55_000);
     const ac = new AbortController();
     abortRef.current = ac;
     const draft: Message = { id: uid(), role: "assistant", content: "", ...(isDemo ? { demo: true, model: "Demo provider" } : { model: s.model }) };
