@@ -1,22 +1,14 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ScouterBird</title>
-  <link rel="stylesheet" href="popup.css">
-</head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ScouterBird</title><link rel="stylesheet" href="popup.css"></head>
 <body>
-  <header><img src="icons/icon48.png" alt=""><div><strong>ScouterBird</strong><span>Read with context</span></div><span id="connection" class="status">Checking…</span></header>
-  <main>
-    <label for="goal">What are you trying to understand?</label>
-    <textarea id="goal" placeholder="e.g. Find evidence about how digital assessment improves feedback in boarding schools"></textarea>
-    <div class="actions"><button id="scan-current" class="primary">Highlight current tab</button><button id="scan-selected">Scan selected tabs</button></div>
-    <div class="section-title"><span>Open tabs</span><button id="select-all">Select all</button></div>
-    <div id="tabs" class="tabs"><p class="muted">Loading tabs…</p></div>
-    <p id="message" class="message" aria-live="polite">Highlights are created only when you ask ScouterBird to scan.</p>
-  </main>
-  <footer><span class="dot green"></span> 80–100% <span class="dot blue"></span> 66–79% <span class="dot yellow"></span> 50–65% <span class="dot red"></span> below 50%</footer>
-  <script src="popup.js"></script>
-</body>
-</html>
+<header><img src="icons/icon48.png" alt=""><div><strong>ScouterBird</strong><span>Browser companion</span></div><span id="connection" class="status">Checking tabs…</span></header>
+<main>
+<div class="intro"><strong>Your browser, in context.</strong><span>ScouterBird keeps a live list of your open tabs. Page content is read only when you ask.</span></div>
+<label for="goal">What do you want to understand?</label><textarea id="goal" placeholder="e.g. Compare the evidence across these research papers…"></textarea>
+<div class="actions"><button id="scan-current" class="primary">Current tab</button><button id="scan-selected">Selected tabs</button></div>
+<div class="actions secondary-actions"><button id="scan-all">All readable tabs</button><button id="grant-all">Allow all websites</button></div>
+<div class="section-title"><span>Open tabs <b id="tab-count">0</b></span><button id="select-all">Select all</button></div>
+<div id="tabs" class="tabs"><p class="muted">Loading tabs…</p></div>
+<div id="message" class="message" aria-live="polite">Tabs are tracked locally. Page contents are not collected until you scan.</div>
+<button id="copy-context" class="copy-context" hidden>Copy latest captured context</button>
+</main><footer><span class="privacy-dot"></span> Local tab list · On-demand page reading · You stay in control</footer><script src="popup.js"></script></body></html>
