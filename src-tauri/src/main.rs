@@ -185,9 +185,15 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, event| if event.state() == ShortcutState::Pressed { toggle_composer(app) }).build())
         .setup(|app| {
-            let token = bridge_token().map_err(std::io::Error::other)?;
-            if let Err(error) = install_native_messaging_host(app.handle()) { eprintln!("ScouterBird browser native host registration failed: {error}"); }
-            start_browser_context_server(app.handle().clone(), token);
+            match bridge_token() {
+                Ok(token) => {
+                    if let Err(error) = install_native_messaging_host(app.handle()) {
+                        eprintln!("ScouterBird browser native host registration failed: {error}");
+                    }
+                    start_browser_context_server(app.handle().clone(), token);
+                }
+                Err(error) => eprintln!("ScouterBird browser bridge is disabled because the OS credential vault is unavailable: {error}"),
+            }
             app.global_shortcut().register("Ctrl+Space".parse::<Shortcut>()?)?;
             let open = MenuItem::with_id(app, "open", "Open composer", true, None::<&str>)?;
             let settings = MenuItem::with_id(app, "settings", "Open settings", true, None::<&str>)?;
@@ -207,4 +213,20 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .unwrap_or_else(|error| { eprintln!("ScouterBird failed to start: {error}"); std::process::exit(1) });
+}
+
+#[cfg(test)]
+mod bridge_auth_tests {
+    use super::constant_time_eq;
+
+    #[test]
+    fn bridge_token_comparison_accepts_exact_match() {
+        assert!(constant_time_eq(b"same-token", b"same-token"));
+    }
+
+    #[test]
+    fn bridge_token_comparison_rejects_wrong_token_and_length() {
+        assert!(!constant_time_eq(b"same-token", b"wrong-token"));
+        assert!(!constant_time_eq(b"same-token", b"short"));
+    }
 }
