@@ -89,6 +89,11 @@ export function Composer() {
     if (!isTauri()) return;
     void invoke("set_composer_visible", { visible: open }).catch(() => undefined);
   }, [open]);
+  useEffect(() => {
+    if (!isTauri()) return;
+    void invoke("configure_global_shortcut", { shortcut: settings.shortcuts.open, paused: settings.shortcutsPaused })
+      .catch((error) => toast.error(String(error)));
+  }, [settings.shortcuts.open, settings.shortcutsPaused]);
   useEffect(() => { if (open) requestAnimationFrame(() => taRef.current?.focus()); }, [open]);
   useEffect(() => {
     const ta = taRef.current;
