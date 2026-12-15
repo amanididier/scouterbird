@@ -1,11 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use futures_util::StreamExt;
+use enigo::{Direction::{Click, Press, Release}, Enigo, Key, Keyboard, Settings};
 use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use std::{io::{Read, Write}, net::TcpStream, path::PathBuf, thread, time::Duration};
 use tauri::{menu::{Menu, MenuItem}, tray::TrayIconBuilder, Emitter, Manager, PhysicalPosition};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
+use tauri_plugin_clipboard_manager::ClipboardExt;
 
 const SERVICE: &str = "app.scouterbird.desktop";
 const LOVABLE_ENDPOINT: &str = "https://id-preview--4726f3a5-fdb6-40f4-9301-32b839fc7fe4.lovable.app/api/chat";
@@ -111,6 +113,25 @@ fn set_composer_visible(app: tauri::AppHandle, visible: bool) -> Result<(), Stri
     Ok(())
 }
 #[tauri::command]
+fn insert_text(app: tauri::AppHandle, text: String) -> Result<(), String> {
+    if text.is_empty() { return Err("There is no response text to insert.".into()); }
+    let mut enigo = Enigo::new(&Settings::default()).map_err(|e| format!("Keyboard insertion permission is unavailable: {e}"))?;
+    app.clipboard().write_text(text).map_err(|e| format!("Could not prepare text for insertion: {e}"))?;
+    let win = app.get_webview_window("composer").ok_or("Composer window not found")?;
+    win.hide().map_err(|e| e.to_string())?;
+    let _ = app.emit("scouterbird://composer-state", false);
+    thread::sleep(Duration::from_millis(180));
+    #[cfg(target_os = "macos")]
+    let paste_result = enigo.key(Key::Meta, Press).and_then(|_| enigo.key(Key::Unicode('v'), Click)).and_then(|_| enigo.key(Key::Meta, Release));
+    #[cfg(target_os = "windows")]
+    let paste_result = enigo.key(Key::Control, Press).and_then(|_| enigo.key(Key::Unicode('v'), Click)).and_then(|_| enigo.key(Key::Control, Release));
+    if let Err(error) = paste_result {
+        let _ = win.show(); let _ = win.set_focus(); let _ = app.emit("scouterbird://composer-state", true);
+        return Err(format!("Automatic insertion failed. The response remains on your clipboard: {error}"));
+    }
+    Ok(())
+}
+#[tauri::command]
 fn resize_composer(app: tauri::AppHandle, width: u32, height: u32) -> Result<(), String> {
     let win = app.get_webview_window("composer").ok_or("Composer window not found")?;
     let w = width.clamp(420, 900);
@@ -177,7 +198,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new()
             .with_handler(|app, _s, ev| if ev.state() == ShortcutState::Pressed { toggle_composer(app) })
             .build())
-        .invoke_handler(tauri::generate_handler![set_gemini_api_key, get_gemini_api_key, delete_gemini_api_key, lovable_chat, set_composer_visible, configure_global_shortcut, resize_composer, set_autostart])
+        .invoke_handler(tauri::generate_handler![set_gemini_api_key, get_gemini_api_key, delete_gemini_api_key, lovable_chat, set_composer_visible, configure_global_shortcut, resize_composer, set_autostart, insert_text])
         .setup(|app| {
             app.global_shortcut().register("Ctrl+Space".parse::<Shortcut>()?)?;
             if let Ok(token) = ensure_bridge_token() { start_browser_bridge(app.handle().clone(), token); }
