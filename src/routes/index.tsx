@@ -83,7 +83,7 @@ function Overview() {
       <p className="mt-1 text-sm text-muted-foreground">ScouterBird is ready. Press <kbd className="rounded border border-border px-1.5 py-0.5 text-xs">{s.shortcuts.open}</kbd> anywhere to summon it.</p>
       <button onClick={() => openComposer(true)} className="mt-6 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">Open composer</button>
       <dl className="mt-10 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-4">
-        {[["Provider", s.provider === "demo" ? "Demo mode" : "Lovable AI"], ["Model", s.provider === "demo" ? "Simulated" : "GPT-6 Astra"], ["Shortcut", s.shortcutsPaused ? "Paused" : s.shortcuts.open], ["Conversations", String(count)]].map(([k, v]) => (
+        {[["Provider", s.provider === "demo" ? "Demo mode" : s.provider === "gemini" ? "Gemini BYOK" : "Lovable AI"], ["Model", s.provider === "demo" ? "Simulated" : s.provider === "gemini" ? s.model : "GPT-6 Astra"], ["Shortcut", s.shortcutsPaused ? "Paused" : s.shortcuts.open], ["Conversations", String(count)]].map(([k, v]) => (
           <div key={k} className="bg-background p-4"><dt className="text-xs text-muted-foreground">{k}</dt><dd className="mt-1 truncate text-sm font-medium">{v}</dd></div>
         ))}
       </dl>
