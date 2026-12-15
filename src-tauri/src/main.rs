@@ -110,17 +110,21 @@ fn resize_composer(app: tauri::AppHandle, width: u32, height: u32) -> Result<(),
     let win = app.get_webview_window("composer").ok_or("Composer window not found")?;
     let w = width.clamp(420, 900);
     let h = height.clamp(96, 720);
+    let monitor = if let (Ok(position), Ok(size)) = (win.outer_position(), win.outer_size()) {
+        app.monitor_from_point(
+            (position.x + size.width as i32 / 2) as f64,
+            (position.y + size.height as i32 / 2) as f64,
+        ).ok().flatten()
+    } else { None };
     win.set_size(tauri::Size::Logical(tauri::LogicalSize::new(w as f64, h as f64))).map_err(|e| e.to_string())?;
-    if let Ok(cursor) = app.cursor_position() {
-        if let Ok(Some(mon)) = app.monitor_from_point(cursor.x, cursor.y) {
-            let area = mon.work_area();
-            let scale = mon.scale_factor();
-            let physical_w = (w as f64 * scale) as i32;
-            let physical_h = (h as f64 * scale) as i32;
-            let x = area.position.x + (area.size.width as i32 - physical_w) / 2;
-            let y = area.position.y + area.size.height as i32 - physical_h;
-            win.set_position(PhysicalPosition::new(x, y)).map_err(|e| e.to_string())?;
-        }
+    if let Some(mon) = monitor {
+        let area = mon.work_area();
+        let scale = mon.scale_factor();
+        let physical_w = (w as f64 * scale) as i32;
+        let physical_h = (h as f64 * scale) as i32;
+        let x = area.position.x + (area.size.width as i32 - physical_w) / 2;
+        let y = area.position.y + area.size.height as i32 - physical_h;
+        win.set_position(PhysicalPosition::new(x, y)).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
