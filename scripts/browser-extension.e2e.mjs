@@ -8,7 +8,7 @@ const profile = await mkdtemp(join(tmpdir(), "scouterbird-extension-e2e-"));
 let context;
 try {
   context = await chromium.launchPersistentContext(profile, {
-    headless: process.env.CI === "true",
+    headless: false,
     channel: "chromium",
     args: [
       `--disable-extensions-except=${extensionPath}`,
@@ -19,6 +19,7 @@ try {
   });
   const page = await context.newPage();
   await page.goto("https://example.com", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.__scouterBirdContentReady === true, { timeout: 10000 });
   await page.setContent(`<!doctype html>
     <html><head><title>Solar energy research</title></head>
     <body>
