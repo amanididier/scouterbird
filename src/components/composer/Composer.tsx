@@ -29,8 +29,9 @@ async function* streamLovable(messages: Message[], context: string, signal: Abor
   }
 }
 
-export function Composer() {
-  const open = useStore((s) => s.composerOpen);
+export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
+  const storedOpen = useStore((s) => s.composerOpen);
+  const open = forceOpen || storedOpen;
   const settings = useStore((s) => s.settings);
   const activeId = useStore((s) => s.activeId);
   const conv = useStore((s) => s.conversations.find((c) => c.id === s.activeId));
