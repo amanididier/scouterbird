@@ -38,8 +38,6 @@ jobs:
 
       - name: Test authenticated browser native messaging host
         run: cargo test --manifest-path native-host/Cargo.toml
-      - name: Test durable desktop browser bridge
-        run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Install JavaScript dependencies
         run: bun install
 
@@ -51,6 +49,9 @@ jobs:
 
       - name: Build web assets
         run: bun run build
+
+      - name: Test durable desktop browser bridge
+        run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Verify desktop entrypoint and brand asset
         shell: pwsh

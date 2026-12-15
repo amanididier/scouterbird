@@ -27,8 +27,6 @@ jobs:
           targets: aarch64-apple-darwin
       - name: Test authenticated browser native messaging host
         run: cargo test --manifest-path native-host/Cargo.toml
-      - name: Test durable desktop browser bridge
-        run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Install dependencies
         run: bun install
       - name: Test and type-check
@@ -37,6 +35,8 @@ jobs:
           bunx tsc --noEmit
       - name: Build frontend
         run: bun run build
+      - name: Test durable desktop browser bridge
+        run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Verify desktop entrypoint
         run: test -f .output/public/index.html && test -f .output/public/favicon.svg
       - name: Build macOS app and DMG
