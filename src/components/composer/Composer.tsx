@@ -73,9 +73,9 @@ export function Composer() {
           `Page: ${tab.title || "Untitled"}`,
           `URL: ${tab.url || ""}`,
           payload.goal ? `Reading goal: ${payload.goal}` : "",
-          tab.text ? `Relevant marked passages:\\n${tab.text}` : "",
-          tab.pageText ? `Page text:\\n${tab.pageText}` : "",
-        ].filter(Boolean).join("\\n\\n"),
+          tab.text ? `Relevant marked passages:\n${tab.text}` : "",
+          tab.pageText ? `Page text:\n${tab.pageText}` : "",
+        ].filter(Boolean).join("\n\n"),
       }));
       if (pages.length) {
         setCtx((current) => [...current, ...pages]);
