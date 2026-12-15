@@ -7,7 +7,7 @@ async function* streamLovable(input: ChatInput): AsyncGenerator<string> {
   if (isTauri()) {
     throw new Error("The hosted Lovable gateway is only available in the web preview. Select Google Gemini in the desktop app.");
   }
-  const endpoint = import.meta.env.VITE_SCOUTERBIRD_LOVABLE_API_URL || "/api/chat";
+  const endpoint = import.meta.env["VITE_SCOUTERBIRD_LOVABLE_API_URL"] || "/api/chat";
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "content-type": "application/json" },
