@@ -78,7 +78,9 @@
     "tw-animate-css": "^1.3.4",
     "vaul": "^1.1.2",
     "vite-tsconfig-paths": "^6.0.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "pdfjs-dist": "^4.10.38",
+    "mammoth": "^1.9.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.9.4",
