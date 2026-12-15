@@ -13,40 +13,118 @@ const NATIVE_HOST_NAME: &str = "app.scouterbird.browser";
 const EXTENSION_ID: &str = "pcbccafkdnhndbjmbcpfiolbeieaplll";
 
 
-#[derive(Default)]
 struct BrowserBridgeData {
     commands: VecDeque<serde_json::Value>,
     results: HashMap<String, serde_json::Value>,
+    seen_events: VecDeque<String>,
 }
-#[derive(Default)]
 struct BrowserBridgeState {
     data: Mutex<BrowserBridgeData>,
     changed: Condvar,
+    path: std::path::PathBuf,
 }
 impl BrowserBridgeState {
-    fn enqueue(&self, command: serde_json::Value) {
-        if let Ok(mut data) = self.data.lock() {
-            data.commands.push_back(command);
-            self.changed.notify_all();
+    fn new(path: std::path::PathBuf) -> Result<Self, String> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("Could not create browser bridge data folder: {e}"))?;
         }
-    }
-    fn take_next(&self) -> Option<serde_json::Value> {
-        self.data.lock().ok()?.commands.pop_front()
-    }
-    fn complete(&self, id: &str, result: serde_json::Value) {
-        if let Ok(mut data) = self.data.lock() {
-            data.results.insert(id.to_string(), result);
-            self.changed.notify_all();
+        let temporary = path.with_extension("json.tmp");
+        if !path.exists() && temporary.exists() {
+            std::fs::rename(&temporary, &path).map_err(|e| format!("Could not recover browser bridge journal: {e}"))?;
         }
+        let mut data = BrowserBridgeData { commands: VecDeque::new(), results: HashMap::new(), seen_events: VecDeque::new() };
+        if path.exists() {
+            let raw = std::fs::read(&path).map_err(|e| format!("Could not read browser bridge journal: {e}"))?;
+            let value: serde_json::Value = serde_json::from_slice(&raw).map_err(|e| format!("Browser bridge journal is invalid: {e}"))?;
+            data.commands = value.get("commands").and_then(|v| v.as_array()).cloned().unwrap_or_default().into();
+            if let Some(results) = value.get("results").and_then(|v| v.as_object()) {
+                data.results = results.iter().map(|(key, value)| (key.clone(), value.clone())).collect();
+            }
+            data.seen_events = value.get("seenEvents").and_then(|v| v.as_array()).map(|items| {
+                items.iter().filter_map(|item| item.as_str().map(str::to_string)).collect()
+            }).unwrap_or_default();
+        }
+        Ok(Self { data: Mutex::new(data), changed: Condvar::new(), path })
     }
+
+    fn persist(&self, data: &BrowserBridgeData) -> Result<(), String> {
+        let results: serde_json::Map<String, serde_json::Value> = data.results.iter().map(|(key, value)| (key.clone(), value.clone())).collect();
+        let value = serde_json::json!({
+            "version": 1,
+            "commands": data.commands,
+            "results": results,
+            "seenEvents": data.seen_events
+        });
+        let bytes = serde_json::to_vec(&value).map_err(|e| e.to_string())?;
+        let temporary = self.path.with_extension("json.tmp");
+        {
+            use std::io::Write;
+            let mut file = std::fs::File::create(&temporary).map_err(|e| format!("Could not write browser bridge journal: {e}"))?;
+            file.write_all(&bytes).map_err(|e| e.to_string())?;
+            file.sync_all().map_err(|e| e.to_string())?;
+        }
+        if self.path.exists() {
+            std::fs::remove_file(&self.path).map_err(|e| format!("Could not replace browser bridge journal: {e}"))?;
+        }
+        std::fs::rename(&temporary, &self.path).map_err(|e| format!("Could not commit browser bridge journal: {e}"))
+    }
+
+    fn enqueue(&self, command: serde_json::Value) -> Result<(), String> {
+        let mut data = self.data.lock().map_err(|_| "Browser command queue is unavailable")?;
+        if data.commands.len() >= 200 { return Err("The browser command queue is full. Wait for the browser companion to reconnect.".into()); }
+        data.commands.push_back(command);
+        self.persist(&data)?;
+        self.changed.notify_all();
+        Ok(())
+    }
+
+    fn lease_next(&self, client_id: &str, now_ms: u64) -> Result<Option<serde_json::Value>, String> {
+        let mut data = self.data.lock().map_err(|_| "Browser command queue is unavailable")?;
+        let Some(command) = data.commands.iter_mut().find(|command| command.get("leaseUntil").and_then(|v| v.as_u64()).unwrap_or(0) <= now_ms) else {
+            return Ok(None);
+        };
+        let id = command.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+        let action = command.get("action").cloned().unwrap_or(serde_json::Value::Null);
+        let tab_id = command.get("tabId").cloned().unwrap_or(serde_json::Value::Null);
+        let attempts = command.get("attempts").and_then(|v| v.as_u64()).unwrap_or(0) + 1;
+        if let Some(object) = command.as_object_mut() {
+            object.insert("attempts".into(), serde_json::json!(attempts));
+            object.insert("leaseUntil".into(), serde_json::json!(now_ms + 20_000));
+            object.insert("leaseOwner".into(), serde_json::json!(client_id));
+        }
+        self.persist(&data)?;
+        Ok(Some(serde_json::json!({"id":id,"action":action,"tabId":tab_id,"attempt":attempts})))
+    }
+
+    fn complete(&self, id: &str, result: serde_json::Value) -> Result<bool, String> {
+        let mut data = self.data.lock().map_err(|_| "Browser command queue is unavailable")?;
+        if !data.commands.iter().any(|command| command.get("id").and_then(|v| v.as_str()) == Some(id)) {
+            return Ok(data.results.contains_key(id));
+        }
+        data.commands.retain(|command| command.get("id").and_then(|v| v.as_str()) != Some(id));
+        data.results.insert(id.to_string(), serde_json::json!({"value":result,"createdAt":now_millis()}));
+        while data.results.len() > 200 {
+            let oldest = data.results.iter().min_by_key(|(_, value)| value.get("createdAt").and_then(|v| v.as_u64()).unwrap_or(0)).map(|(key, _)| key.clone());
+            if let Some(key) = oldest { data.results.remove(&key); } else { break; }
+        }
+        self.persist(&data)?;
+        self.changed.notify_all();
+        Ok(true)
+    }
+
     fn wait_for_result(&self, id: &str, timeout: Duration) -> Result<serde_json::Value, String> {
         let deadline = Instant::now() + timeout;
         let mut data = self.data.lock().map_err(|_| "Browser command queue is unavailable")?;
         loop {
-            if let Some(result) = data.results.remove(id) { return Ok(result); }
+            if let Some(stored) = data.results.remove(id) {
+                let result = stored.get("value").cloned().unwrap_or(serde_json::Value::Null);
+                self.persist(&data)?;
+                return Ok(result);
+            }
             let now = Instant::now();
             if now >= deadline {
                 data.commands.retain(|command| command.get("id").and_then(|v| v.as_str()) != Some(id));
+                self.persist(&data)?;
                 return Err("The browser companion did not respond. Make sure Chrome or Edge is open and the ScouterBird extension is enabled.".into());
             }
             let (next, wait) = self.changed.wait_timeout(data, deadline - now)
@@ -54,11 +132,28 @@ impl BrowserBridgeState {
             data = next;
             if wait.timed_out() && !data.results.contains_key(id) {
                 data.commands.retain(|command| command.get("id").and_then(|v| v.as_str()) != Some(id));
+                self.persist(&data)?;
                 return Err("The browser companion did not respond. Make sure Chrome or Edge is open and the ScouterBird extension is enabled.".into());
             }
         }
     }
+
+    fn deliver_event<F>(&self, id: &str, deliver: F) -> Result<bool, String>
+    where F: FnOnce() -> Result<(), String> {
+        let mut data = self.data.lock().map_err(|_| "Browser event queue is unavailable")?;
+        if data.seen_events.iter().any(|seen| seen == id) { return Ok(false); }
+        deliver()?;
+        data.seen_events.push_back(id.to_string());
+        while data.seen_events.len() > 2_000 { data.seen_events.pop_front(); }
+        self.persist(&data)?;
+        Ok(true)
+    }
 }
+
+fn now_millis() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64
+}
+
 fn respond_json(request: tiny_http::Request, status: u16, value: &serde_json::Value) {
     let body = serde_json::to_string(value).unwrap_or_else(|_| r#"{"ok":false}"#.into());
     respond(request, status, &body);
@@ -129,8 +224,15 @@ fn start_browser_context_server(app: tauri::AppHandle, token: String) {
                     Err(_) => { respond(request, 400, r#"{"ok":false,"error":"Invalid context payload"}"#); return; }
                 };
                 if route == "/browser-command-poll" {
-                    let command = app.state::<BrowserBridgeState>().take_next();
-                    respond_json(request, 200, &serde_json::json!({"ok":true,"command":command}));
+                    let client_id = payload.get("clientId").and_then(|value| value.as_str()).unwrap_or("");
+                    if client_id.is_empty() || client_id.len() > 100 {
+                        respond(request, 400, r#"{"ok":false,"error":"Invalid browser client ID"}"#);
+                        return;
+                    }
+                    match app.state::<BrowserBridgeState>().lease_next(client_id, now_millis()) {
+                        Ok(command) => respond_json(request, 200, &serde_json::json!({"ok":true,"command":command})),
+                        Err(error) => respond(request, 503, &serde_json::json!({"ok":false,"error":error}).to_string()),
+                    }
                     return;
                 }
                 if route == "/browser-command-result" {
@@ -140,24 +242,37 @@ fn start_browser_context_server(app: tauri::AppHandle, token: String) {
                         respond(request, 400, r#"{"ok":false,"error":"Invalid command ID"}"#);
                         return;
                     }
-                    app.state::<BrowserBridgeState>().complete(command_id, result);
-                    respond(request, 200, r#"{"ok":true,"acknowledged":true}"#);
+                    match app.state::<BrowserBridgeState>().complete(command_id, result) {
+                        Ok(true) => respond(request, 200, r#"{"ok":true,"acknowledged":true}"#),
+                        Ok(false) => respond(request, 404, r#"{"ok":false,"error":"Command is no longer pending"}"#),
+                        Err(error) => respond(request, 503, &serde_json::json!({"ok":false,"error":error}).to_string()),
+                    }
                     return;
                 }
                 if payload.get("tabs").and_then(|value| value.as_array()).is_none() {
                     respond(request, 400, r#"{"ok":false,"error":"No tab context provided"}"#);
                     return;
                 }
-                if route == "/browser-tabs" {
-                    match app.emit("scouterbird://browser-tabs", payload) {
-                        Ok(()) => respond(request, 200, r#"{"ok":true,"acknowledged":true}"#),
-                        Err(_) => respond(request, 503, r#"{"ok":false,"error":"Desktop could not receive tab index"}"#),
-                    }
+                let event_id = payload.get("eventId").and_then(|value| value.as_str()).unwrap_or("");
+                if event_id.is_empty() || event_id.len() > 100 {
+                    respond(request, 400, r#"{"ok":false,"error":"Missing browser event ID"}"#);
+                    return;
+                }
+                let delivery = if route == "/browser-tabs" {
+                    app.state::<BrowserBridgeState>().deliver_event(event_id, || {
+                        app.emit("scouterbird://browser-tabs", payload).map_err(|e| e.to_string())
+                    })
                 } else {
-                    match app.emit("scouterbird://browser-context", payload) {
-                        Ok(()) => { show_composer(&app); respond(request, 200, r#"{"ok":true,"acknowledged":true}"#); }
-                        Err(_) => respond(request, 503, r#"{"ok":false,"error":"Desktop could not receive browser context"}"#),
+                    app.state::<BrowserBridgeState>().deliver_event(event_id, || {
+                        app.emit("scouterbird://browser-context", payload).map_err(|e| e.to_string())
+                    })
+                };
+                match delivery {
+                    Ok(delivered) => {
+                        if delivered && route == "/browser-context" { show_composer(&app); }
+                        respond(request, 200, if delivered { r#"{"ok":true,"acknowledged":true}"# } else { r#"{"ok":true,"acknowledged":true,"duplicate":true}"# });
                     }
+                    Err(_) => respond(request, 503, r#"{"ok":false,"error":"Desktop could not persist browser event"}"#),
                 }
             });
         }
@@ -258,7 +373,7 @@ fn request_browser_action(
     if needs_selected && tab_id.is_none() { return Err("Choose a browser tab first.".into()); }
     if !needs_selected && tab_id.is_some() { return Err("An active-tab request must not include a tab ID.".into()); }
     let id = uuid::Uuid::new_v4().to_string();
-    state.enqueue(serde_json::json!({"id":id,"action":action,"tabId":tab_id}));
+    state.enqueue(serde_json::json!({"id":id,"action":action,"tabId":tab_id,"createdAt":now_millis(),"attempts":0,"leaseUntil":0}))?;
     state.wait_for_result(&id, Duration::from_secs(35))
 }
 
@@ -271,12 +386,13 @@ fn configure_global_shortcut(app: tauri::AppHandle, shortcut: String, paused: bo
 
 fn main() {
     tauri::Builder::default()
-        .manage(BrowserBridgeState::default())
         .invoke_handler(tauri::generate_handler![get_gemini_api_key, set_gemini_api_key, delete_gemini_api_key, configure_global_shortcut, request_browser_action])
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, event| if event.state() == ShortcutState::Pressed { toggle_composer(app) }).build())
         .setup(|app| {
+            let bridge_state_path = app.path().app_data_dir()?.join("browser-bridge-state.json");
+            app.manage(BrowserBridgeState::new(bridge_state_path).map_err(std::io::Error::other)?);
             match bridge_token() {
                 Ok(token) => {
                     if let Err(error) = install_native_messaging_host(app.handle()) {
