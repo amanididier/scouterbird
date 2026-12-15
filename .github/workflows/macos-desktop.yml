@@ -38,6 +38,8 @@ jobs:
       - name: Verify desktop entrypoint
         run: test -f .output/public/index.html && test -f .output/public/favicon.svg
       - name: Build macOS app and DMG
+        env:
+          SCOUTERBIRD_NATIVE_HOST_TARGET: aarch64-apple-darwin
         run: bun run tauri build --target aarch64-apple-darwin --bundles dmg
       - uses: actions/upload-artifact@v4
         with:
