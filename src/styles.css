@@ -190,3 +190,23 @@
   & pre code { background: transparent; padding: 0; }
   & h1, & h2, & h3 { font-weight: 600; margin: 0.8em 0 0.3em; }
 }
+
+
+/* The native Tauri composer window must show only the floating composer surface. */
+html:has([data-composer-overlay="true"]),
+html:has([data-composer-overlay="true"]) body,
+body:has([data-composer-overlay="true"]) {
+  background: transparent !important;
+}
+
+html:has([data-composer-overlay="true"]),
+html:has([data-composer-overlay="true"]) body {
+  min-height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+[data-composer-overlay="true"] {
+  min-height: 100vh;
+  background: transparent;
+}
