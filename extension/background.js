@@ -2,38 +2,72 @@ const TAB_KEY="scouterBirdOpenTabs";
 const CONTEXT_KEY="scouterBirdLatestContext";
 const OUTBOX_KEY="scouterBirdBridgeOutbox";
 const MAX_PAGE_TEXT=26000;
+const MAX_OUTBOX=500;
 const BRIDGE="http://127.0.0.1:17381";
+
+// Durable state belongs in chrome.storage.local because MV3 workers can stop
+// between any two events. These locks only prevent races within one live worker.
+let queueMutation=Promise.resolve();
+let flushInProgress=null;
 const readableTab=tab=>Boolean(tab?.id&&/^https?:\/\//i.test(tab.url||""));
+
+function mutateOutbox(mutator){
+  const operation=queueMutation.then(async()=>{
+    const stored=await chrome.storage.local.get(OUTBOX_KEY);
+    const current=Array.isArray(stored[OUTBOX_KEY])?stored[OUTBOX_KEY]:[];
+    const next=await mutator(current);
+    await chrome.storage.local.set({[OUTBOX_KEY]:next.slice(-MAX_OUTBOX)});
+    return next;
+  });
+  queueMutation=operation.catch(()=>{});
+  return operation;
+}
 
 async function bridgePost(path,payload){
   const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),8000);
   try{
-    const response=await fetch(BRIDGE+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal:controller.signal});
+    const response=await fetch(BRIDGE+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal:controller.signal,cache:"no-store"});
     if(!response.ok)throw new Error("Bridge returned HTTP "+response.status);
     const result=await response.json();
-    if(!result.ok)throw new Error(result.error||"Bridge did not acknowledge the event");
+    if(!result.ok||result.acknowledged!==true)throw new Error(result.error||"Bridge did not acknowledge the event");
     return result;
   }finally{clearTimeout(timeout);}
 }
 
 async function enqueue(payload){
-  const stored=await chrome.storage.local.get(OUTBOX_KEY),outbox=stored[OUTBOX_KEY]||[];
-  const item={id:crypto.randomUUID(),payload,createdAt:Date.now(),attempts:0};
-  outbox.push(item);
-  await chrome.storage.local.set({[OUTBOX_KEY]:outbox.slice(-100)});
+  const id=crypto.randomUUID(),now=Date.now();
+  await mutateOutbox(outbox=>[...outbox,{id,payload,createdAt:now,attempts:0,nextAttemptAt:now}]);
   void flushOutbox();
-  return item.id;
+  return id;
 }
 
 async function flushOutbox(){
-  const stored=await chrome.storage.local.get(OUTBOX_KEY),outbox=stored[OUTBOX_KEY]||[];
-  if(!outbox.length)return;
-  const remaining=[];
-  for(const item of outbox){
-    try{await bridgePost(item.payload.kind==="tabs"?"/browser-tabs":"/browser-context",item.payload.data);}
-    catch(error){remaining.push({...item,attempts:(item.attempts||0)+1,lastError:String(error)});}
-  }
-  await chrome.storage.local.set({[OUTBOX_KEY]:remaining});
+  if(flushInProgress)return flushInProgress;
+  flushInProgress=(async()=>{
+    const stored=await chrome.storage.local.get(OUTBOX_KEY);
+    const snapshot=Array.isArray(stored[OUTBOX_KEY])?stored[OUTBOX_KEY]:[];
+    if(!snapshot.length)return;
+    const now=Date.now(),acknowledged=new Set(),updates=new Map();
+    for(const item of snapshot){
+      if((item.nextAttemptAt||0)>now)continue;
+      try{
+        const path=item.payload.kind==="tabs"?"/browser-tabs":"/browser-context";
+        await bridgePost(path,{...item.payload.data,eventId:item.id});
+        acknowledged.add(item.id);
+      }catch(error){
+        const attempts=(item.attempts||0)+1;
+        const delay=Math.min(5*60*1000,1000*Math.pow(2,Math.min(attempts,8)));
+        updates.set(item.id,{...item,attempts,nextAttemptAt:Date.now()+delay,lastError:String(error).slice(0,300)});
+      }
+    }
+    // Merge by stable ID so events enqueued while requests were in flight are
+    // never overwritten by an older snapshot. Only positively acknowledged IDs
+    // are removed; failures remain durable for the next alarm/startup.
+    await mutateOutbox(current=>current
+      .filter(item=>!acknowledged.has(item.id))
+      .map(item=>updates.get(item.id)||item));
+  })().finally(()=>{flushInProgress=null;});
+  return flushInProgress;
 }
 
 async function syncOpenTabs(){
@@ -47,14 +81,18 @@ async function syncOpenTabs(){
   return snapshot;
 }
 
+async function recover(){
+  await syncOpenTabs();
+  await flushOutbox();
+}
 chrome.runtime.onInstalled.addListener(async()=>{
   try{await chrome.contextMenus.create({id:"scouterbird-send-selection",title:"Send selection to ScouterBird",contexts:["selection"]});}catch{}
   chrome.alarms.create("scouterbird-recovery",{periodInMinutes:1});
-  await syncOpenTabs(); await flushOutbox();
+  await recover();
 });
 chrome.runtime.onStartup.addListener(async()=>{
   chrome.alarms.create("scouterbird-recovery",{periodInMinutes:1});
-  await syncOpenTabs(); await flushOutbox();
+  await recover();
 });
 chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==="scouterbird-recovery"){void syncOpenTabs();void flushOutbox();}});
 chrome.tabs.onCreated.addListener(()=>void syncOpenTabs());
@@ -90,7 +128,7 @@ chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
   if(message?.type==="SB_GET_TABS"){syncOpenTabs().then(tabs=>sendResponse({tabs})).catch(error=>sendResponse({error:String(error)}));return true;}
   if(message?.type==="SB_SCAN_TABS"){scanTabs(message.tabIds,String(message.goal||"")).then(sendResponse).catch(error=>sendResponse({error:String(error)}));return true;}
   if(message?.type==="SB_GET_LATEST_CONTEXT"){chrome.storage.local.get(CONTEXT_KEY).then(result=>sendResponse({payload:result[CONTEXT_KEY]||null}));return true;}
-  if(message?.type==="SB_RETRY_BRIDGE"){flushOutbox().then(()=>sendResponse({ok:true}));return true;}
+  if(message?.type==="SB_RETRY_BRIDGE"){flushOutbox().then(()=>sendResponse({ok:true})).catch(error=>sendResponse({ok:false,error:String(error)}));return true;}
 });
 
 chrome.contextMenus.onClicked.addListener(async(info,tab)=>{
