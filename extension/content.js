@@ -1,14 +1,143 @@
 (() => {
- if(window.__scouterBirdContentReady)return;window.__scouterBirdContentReady=true;
- const COLORS={green:"rgba(74,181,117,.24)",blue:"rgba(83,164,235,.23)",yellow:"rgba(242,199,83,.27)",red:"rgba(220,105,105,.17)"};
- const STOP=new Set("the and for with that this from into about your what when where which have will would could should there their".split(" "));
- const clean=value=>String(value||"").replace(/\s+/g," ").trim();
- const terms=value=>[...new Set((String(value||"").toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[]))].filter(word=>!STOP.has(word));
- function relevance(text,goal){const wanted=terms(goal);if(!wanted.length)return 0;const source=clean(text).toLowerCase();const found=wanted.filter(word=>source.includes(word));const coverage=found.length/wanted.length;const density=Math.min(1,found.length/Math.max(1,Math.sqrt(source.length/35)));return Math.round(Math.min(1,coverage*.82+density*.18)*100);}
- function clearMarks(){document.querySelectorAll("mark[data-scout-bird]").forEach(mark=>{const parent=mark.parentNode;if(!parent)return;parent.replaceChild(document.createTextNode(mark.textContent||""),mark);parent.normalize();});document.getElementById("scout-bird-rail")?.remove();}
- function markParagraph(element,color){const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT,{acceptNode(node){if(!node.nodeValue?.trim()||node.parentElement?.closest("script,style,noscript,textarea,input,button,select,[contenteditable=true]"))return NodeFilter.FILTER_REJECT;return NodeFilter.FILTER_ACCEPT;}});const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);for(const node of nodes){const mark=document.createElement("mark");mark.dataset.scoutBird="1";mark.style.backgroundColor=COLORS[color];node.parentNode?.replaceChild(mark,node);mark.appendChild(node);}}
- function showRail(items){document.getElementById("scout-bird-rail")?.remove();const rail=document.createElement("div");rail.id="scout-bird-rail";const title=document.createElement("strong");title.textContent="ScouterBird";const count=document.createElement("span");count.className="scout-count";count.textContent=items.length+" relevant passages";rail.append(title,count);items.forEach((item,index)=>{const button=document.createElement("button"),dot=document.createElement("i");dot.className="scout-dot";dot.style.background=({green:"#39a66a",blue:"#4b9ee8",yellow:"#e4b642",red:"#d96f6f"})[item.color];button.append(dot,document.createTextNode(String(index+1)));button.title=item.text.slice(0,180);button.addEventListener("click",()=>item.element.scrollIntoView({behavior:"smooth",block:"center"}));rail.append(button);});const close=document.createElement("button");close.textContent="Clear";close.addEventListener("click",clearMarks);rail.append(close);document.documentElement.append(rail);}
- function ensureStyle(){if(document.getElementById("scouterbird-reading-style"))return;const style=document.createElement("style");style.id="scouterbird-reading-style";style.textContent=["mark[data-scout-bird]{color:inherit;border-radius:2px;padding:0 .02em;-webkit-box-decoration-break:clone;box-decoration-break:clone}","#scout-bird-rail{position:fixed;z-index:2147483646;right:12px;top:32%;display:flex;flex-direction:column;gap:7px;padding:9px 7px;background:rgba(255,255,255,.94);border:1px solid rgba(0,0,0,.1);border-radius:14px;box-shadow:0 5px 22px rgba(0,0,0,.13);backdrop-filter:blur(12px);font:12px system-ui;color:#222}","#scout-bird-rail strong,#scout-bird-rail .scout-count{padding:2px 5px}","#scout-bird-rail .scout-count{color:#666}","#scout-bird-rail button{border:0;background:transparent;cursor:pointer;padding:3px;border-radius:6px;color:inherit}","#scout-bird-rail button:hover{background:#edf4fb}","#scout-bird-rail .scout-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}"].join("");document.documentElement.append(style);}
- function capture(goal,highlight){const pageText=clean(document.body?.innerText||"").slice(0,26000);let passages=[];if(highlight&&goal){clearMarks();ensureStyle();const candidates=[...document.querySelectorAll("p,li,blockquote,h1,h2,h3,h4,td,figcaption")].filter(element=>{const rect=element.getBoundingClientRect(),text=clean(element.innerText);return text.length>55&&text.length<1800&&rect.width>0&&rect.height>0&&!element.closest("nav,footer,header,aside,[role=navigation]");});passages=candidates.map(element=>({element,text:clean(element.innerText),score:relevance(element.innerText,goal)})).filter(item=>item.score>0).sort((a,b)=>b.score-a.score).slice(0,35);passages.forEach(item=>{item.color=item.score>=80?"green":item.score>=66?"blue":item.score>=50?"yellow":"red";markParagraph(item.element,item.color);});showRail(passages);}return{title:document.title,url:location.href,text:passages.length?passages.slice(0,24).map(item=>"["+item.score+"% "+item.color.toUpperCase()+"] "+item.text).join("\n\n"):pageText,pageText,passages:passages.slice(0,24).map(({text,score,color})=>({text,relevance:score,color})),capturedAt:new Date().toISOString()};}
- chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{if(message?.type==="SCOUTER_CAPTURE"){try{sendResponse({context:capture(String(message.goal||""),Boolean(message.goal))});}catch(error){sendResponse({error:String(error)});}return true;}if(message?.type==="SCOUTER_CLEAR_MARKS"){clearMarks();sendResponse({ok:true});return true;}});
+  if (window.__scouterBirdContentReady) return;
+  window.__scouterBirdContentReady = true;
+
+  const COLORS = {
+    green: "rgba(74,181,117,.25)", blue: "rgba(83,164,235,.25)",
+    yellow: "rgba(242,199,83,.30)", red: "rgba(220,105,105,.20)"
+  };
+  const STOP = new Set("the and for with that this from into about your what when where which have will would could should there their".split(" "));
+  const clean = value => String(value || "").replace(/\\s+/g, " ").trim();
+  const terms = value => [...new Set((String(value || "").toLowerCase().match(/[\\p{L}\\p{N}]{3,}/gu) || []))].filter(word => !STOP.has(word));
+
+  function relevance(text, goal) {
+    const wanted = terms(goal);
+    if (!wanted.length) return 0;
+    const source = clean(text).toLowerCase();
+    const found = wanted.filter(word => source.includes(word));
+    const coverage = found.length / wanted.length;
+    const density = Math.min(1, found.length / Math.max(1, Math.sqrt(source.length / 35)));
+    return Math.round(Math.min(1, coverage * .82 + density * .18) * 100);
+  }
+
+  function clearMarks() {
+    document.querySelectorAll("mark[data-scout-bird]").forEach(mark => {
+      const parent = mark.parentNode;
+      if (parent) { parent.replaceChild(document.createTextNode(mark.textContent || ""), mark); parent.normalize(); }
+    });
+    document.getElementById("scout-bird-rail")?.remove();
+  }
+
+  function ensureStyle() {
+    if (document.getElementById("scouterbird-reading-style")) return;
+    const style = document.createElement("style");
+    style.id = "scouterbird-reading-style";
+    style.textContent = `
+      mark[data-scout-bird]{color:inherit;border-radius:3px;padding:0 .04em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+      #scout-bird-rail{position:fixed;z-index:2147483646;right:12px;top:32%;display:flex;flex-direction:column;align-items:center;gap:7px;padding:9px 7px;background:rgba(255,255,255,.96);border:1px solid rgba(0,0,0,.12);border-radius:14px;box-shadow:0 5px 22px rgba(0,0,0,.15);backdrop-filter:blur(12px);font:12px system-ui;color:#222}
+      #scout-bird-rail strong{font-size:10px;letter-spacing:.02em}#scout-bird-rail .scout-count{font-size:10px;color:#666;writing-mode:vertical-rl;max-height:75px}
+      #scout-bird-rail button{border:0;background:transparent;cursor:pointer;padding:4px 5px;border-radius:7px;color:inherit;font:12px system-ui}
+      #scout-bird-rail button:hover,#scout-bird-selection button:hover{background:#edf4fb}
+      #scout-bird-rail .scout-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+      #scout-bird-selection{position:absolute;z-index:2147483647;display:flex;gap:4px;padding:5px;background:#20242b;color:#fff;border:1px solid #454b55;border-radius:10px;box-shadow:0 5px 22px #0003;font:12px system-ui}
+      #scout-bird-selection button{border:0;border-radius:6px;padding:6px 9px;background:transparent;color:inherit;cursor:pointer;font:inherit}
+    `;
+    document.documentElement.append(style);
+  }
+
+  function showRail(items) {
+    document.getElementById("scout-bird-rail")?.remove();
+    const rail = document.createElement("div"); rail.id = "scout-bird-rail";
+    const title = document.createElement("strong"); title.textContent = "SCOUTERBIRD";
+    const count = document.createElement("span"); count.className = "scout-count"; count.textContent = items.length + " passages";
+    rail.append(title, count);
+    items.forEach((item, index) => {
+      const button = document.createElement("button"), dot = document.createElement("i");
+      dot.className = "scout-dot"; dot.style.background = ({green:"#39a66a",blue:"#4b9ee8",yellow:"#e4b642",red:"#d96f6f"})[item.color];
+      button.append(dot, document.createTextNode(String(index + 1)));
+      button.title = item.text.slice(0, 180);
+      button.addEventListener("click", () => { item.element.scrollIntoView({behavior:"smooth",block:"center"}); item.element.animate([{outline:"2px solid #4b9ee8"},{outline:"2px solid transparent"}],{duration:1200}); });
+      rail.append(button);
+    });
+    const clear = document.createElement("button"); clear.textContent = "Clear"; clear.addEventListener("click", clearMarks); rail.append(clear);
+    document.documentElement.append(rail);
+  }
+
+  function defaultGoal() {
+    const headings = [...document.querySelectorAll("h1,h2,h3")].slice(0, 12).map(node => clean(node.innerText)).join(" ");
+    return clean([document.title, document.querySelector('meta[name="description"]')?.content, headings].filter(Boolean).join(" ")).slice(0, 700);
+  }
+
+  function highlight(goal) {
+    clearMarks(); ensureStyle();
+    const target = clean(goal) || defaultGoal();
+    const candidates = [...document.querySelectorAll("p,li,blockquote,h1,h2,h3,h4,td,figcaption")]
+      .filter(element => {
+        const rect = element.getBoundingClientRect(), text = clean(element.innerText);
+        return text.length > 55 && text.length < 1800 && rect.width > 0 && rect.height > 0 &&
+          !element.closest("nav,footer,header,aside,[role=navigation],script,style,[contenteditable=true]");
+      });
+    const items = candidates.map(element => ({element,text:clean(element.innerText),score:relevance(element.innerText,target)}))
+      .filter(item => item.score > 0).sort((a,b) => b.score-a.score).slice(0,35);
+    items.forEach(item => {
+      item.color = item.score >= 80 ? "green" : item.score >= 66 ? "blue" : item.score >= 50 ? "yellow" : "red";
+      const walker = document.createTreeWalker(item.element, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          if (!node.nodeValue?.trim() || node.parentElement?.closest("script,style,noscript,textarea,input,button,select,[contenteditable=true],mark[data-scout-bird]")) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+      const nodes=[]; while(walker.nextNode()) nodes.push(walker.currentNode);
+      nodes.forEach(node => { const mark=document.createElement("mark"); mark.dataset.scoutBird="1"; mark.style.backgroundColor=COLORS[item.color]; node.parentNode?.replaceChild(mark,node); mark.appendChild(node); });
+    });
+    if (items.length) showRail(items);
+    return items;
+  }
+
+  let selectionPill;
+  function removeSelectionPill(){ selectionPill?.remove(); selectionPill=undefined; }
+  function showSelectionPill() {
+    const selection=window.getSelection(), text=clean(selection?.toString());
+    if (!text || text.length < 2 || !selection?.rangeCount) { removeSelectionPill(); return; }
+    const range=selection.getRangeAt(0), rect=range.getBoundingClientRect();
+    if (!rect.width && !rect.height) return;
+    ensureStyle(); removeSelectionPill();
+    const pill=document.createElement("div"); pill.id="scout-bird-selection";
+    const copy=document.createElement("button"); copy.textContent="Copy";
+    copy.addEventListener("mousedown", event => event.preventDefault());
+    copy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(text); copy.textContent="Copied"; setTimeout(removeSelectionPill,900); }
+      catch { const area=document.createElement("textarea"); area.value=text; document.body.append(area); area.select(); document.execCommand("copy"); area.remove(); copy.textContent="Copied"; setTimeout(removeSelectionPill,900); }
+    });
+    pill.append(copy); document.documentElement.append(pill);
+    const x=Math.max(8,Math.min(window.innerWidth-110,rect.left+rect.width/2-35));
+    const y=Math.max(8,rect.top+window.scrollY-42);
+    pill.style.left=(x+window.scrollX)+"px"; pill.style.top=y+"px"; selectionPill=pill;
+  }
+
+  document.addEventListener("mouseup", () => setTimeout(showSelectionPill, 10), true);
+  document.addEventListener("keyup", event => { if (event.key === "Shift" || event.key === "ArrowLeft" || event.key === "ArrowRight") setTimeout(showSelectionPill, 10); }, true);
+  document.addEventListener("mousedown", event => { if (!event.target.closest?.("#scout-bird-selection")) removeSelectionPill(); }, true);
+  document.addEventListener("keydown", event => {
+    if (event.shiftKey && event.key.toLowerCase() === "h" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      if (event.target?.matches?.("input,textarea,[contenteditable=true]")) return;
+      event.preventDefault(); event.stopPropagation();
+      if (document.querySelector("mark[data-scout-bird]")) clearMarks(); else highlight(defaultGoal());
+    }
+  }, true);
+
+  function capture(goal, shouldHighlight) {
+    const pageText=clean(document.body?.innerText||"").slice(0,26000);
+    const passages=shouldHighlight ? highlight(goal) : [];
+    return {
+      title:document.title,url:location.href,text:passages.length?passages.slice(0,24).map(item=>"["+item.score+"% "+item.color.toUpperCase()+"] "+item.text).join("\n\n"):pageText,
+      pageText,passages:passages.slice(0,24).map(({text,score,color})=>({text,relevance:score,color})),capturedAt:new Date().toISOString()
+    };
+  }
+
+  chrome.runtime.onMessage.addListener((message,_sender,sendResponse) => {
+    if(message?.type==="SCOUTER_CAPTURE"){try{sendResponse({context:capture(String(message.goal||""),Boolean(message.highlight))});}catch(error){sendResponse({error:String(error)});}return true;}
+    if(message?.type==="SCOUTER_CLEAR_MARKS"){clearMarks();sendResponse({ok:true});return true;}
+    if(message?.type==="SCOUTER_HIGHLIGHT"){try{const items=highlight(String(message.goal||""));sendResponse({ok:true,count:items.length});}catch(error){sendResponse({error:String(error)});}return true;}
+  });
 })();
