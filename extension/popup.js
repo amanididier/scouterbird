@@ -7,6 +7,16 @@ async function loadTabs() {
   $("connection").textContent = "Desktop bridge";
 }
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+async function rankPassagesWithLovable(goal, passages) {
+  if (!passages.length) return [];
+  const endpoint = "https://id-preview--4726f3a5-fdb6-40f4-9301-32b839fc7fe4.lovable.app/api/chat";
+  const prompt = "Rank these exact webpage passages for relevance to the user's reading goal. Return ONLY valid JSON: {\"passages\":[{\"text\":\"exact passage text\",\"relevance\":0,\"reason\":\"short reason\"}]}. Preserve passage text verbatim. Use 80-100 for highly relevant, 66-79 for strongly relevant, 50-65 for possibly useful, below 50 for low relevance. Low relevance does not mean useless. Goal: " + goal + "\\nPassages: " + JSON.stringify(passages.slice(0, 24));
+  const response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: prompt }], context: "You are a careful research reading assistant. Score relevance, not truth or quality." }) });
+  if (!response.ok) throw new Error("Lovable reading rank failed: " + response.status);
+  const raw = (await response.text()).trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  const parsed = JSON.parse(raw);
+  return Array.isArray(parsed.passages) ? parsed.passages.filter(x => typeof x.text === "string" && Number.isFinite(Number(x.relevance))).map(x => ({ text: x.text, relevance: Math.max(0, Math.min(100, Number(x.relevance))), reason: String(x.reason || "") })) : [];
+}
 async function scan(tabIds) {
   const goal = $("goal").value.trim();
   if (!goal) { $("message").textContent = "Add a reading goal so ScouterBird knows what to look for."; $("goal").focus(); return; }
@@ -23,7 +33,15 @@ async function scan(tabIds) {
       await chrome.scripting.executeScript({target:{tabId},files:["content.js"]});
       const result = await chrome.tabs.sendMessage(tabId,{type:"SCOUTER_SCAN",goal});
       if (result?.context) {
-        collected.push(result.context);
+        let context = result.context;
+        try {
+          const ranked = await rankPassagesWithLovable(goal, context.passages || []);
+          if (ranked.length) {
+            const applied = await chrome.tabs.sendMessage(tabId, { type: "SCOUTER_APPLY_SCORES", scores: ranked });
+            if (applied?.context) context = applied.context;
+          }
+        } catch (e) { /* Keep local relevance markers when hosted AI ranking is unavailable. */ }
+        collected.push(context);
         completed++;
       } else failures++;
     } catch (e) { failures++; }
