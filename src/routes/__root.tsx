@@ -127,8 +127,8 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const overlay = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("overlay") === "1";
-  if (overlay) return <QueryClientProvider client={queryClient}><ThemeSync /><Composer /><Toaster position="top-center" /></QueryClientProvider>;
+  const overlay = useRouter().state.location.pathname === "/overlay";
+  if (overlay) return <QueryClientProvider client={queryClient}><ThemeSync /><Outlet /><Toaster position="top-center" /></QueryClientProvider>;
 
   return (
     <QueryClientProvider client={queryClient}>
