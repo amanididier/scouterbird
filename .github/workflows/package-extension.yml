@@ -23,12 +23,22 @@ jobs:
           node --check extension/background.js
           node --check extension/content.js
           node --check extension/popup.js
-      - name: Create installable ZIP
-        run: zip -r scouterbird-browser-extension.zip extension
-      - name: Upload extension package
+      - name: Verify Chrome extension package root
+        shell: bash
+        run: |
+          test -f extension/manifest.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("extension/manifest.json").read_text())
+          assert manifest.get("manifest_version") == 3
+          for path in ("background.js", "content.js", "popup.html", "popup.css", "popup.js"):
+              assert (Path("extension") / path).is_file(), f"Missing extension file: {path}"
+          PY
+      - name: Upload install-ready extension folder
         uses: actions/upload-artifact@v4
         with:
           name: scouterbird-browser-extension
-          path: scouterbird-browser-extension.zip
+          path: extension/
           if-no-files-found: error
           retention-days: 30
