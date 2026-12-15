@@ -15,6 +15,7 @@ let queueMutation=Promise.resolve();
 let flushInProgress=null;
 let commandPollTimer=null;
 let commandPollInFlight=false;
+let commandResultsMutation=Promise.resolve();
 const commandClientId=crypto.randomUUID();
 const readableTab=tab=>Boolean(tab?.id&&/^https?:\/\//i.test(tab.url||""));
 
@@ -93,13 +94,24 @@ async function executeDesktopCommand(command){
   }
   return{error:"Unsupported browser command."};
 }
+async function mutateCommandResults(mutator){
+  const operation=commandResultsMutation.then(async()=>{
+    const stored=await chrome.storage.local.get(COMMAND_RESULTS_KEY);
+    const current=Array.isArray(stored[COMMAND_RESULTS_KEY])?stored[COMMAND_RESULTS_KEY]:[];
+    const next=await mutator(current);
+    await chrome.storage.local.set({[COMMAND_RESULTS_KEY]:next});
+    return next;
+  });
+  commandResultsMutation=operation.catch(()=>{});
+  return operation;
+}
+
 async function saveCommandResult(commandId,result){
-  const stored=await chrome.storage.local.get(COMMAND_RESULTS_KEY);
-  const current=Array.isArray(stored[COMMAND_RESULTS_KEY])?stored[COMMAND_RESULTS_KEY]:[];
-  const existing=current.find(item=>item.commandId===commandId);
-  if(existing)return;
-  if(current.length>=MAX_COMMAND_RESULTS)throw new Error("Pending browser command results are full; reconnect ScouterBird desktop to deliver them.");
-  await chrome.storage.local.set({[COMMAND_RESULTS_KEY]:[...current,{commandId,result,createdAt:Date.now()}]});
+  await mutateCommandResults(current=>{
+    if(current.some(item=>item.commandId===commandId))return current;
+    if(current.length>=MAX_COMMAND_RESULTS)throw new Error("Pending browser command results are full; reconnect ScouterBird desktop to deliver them.");
+    return [...current,{commandId,result,createdAt:Date.now()}];
+  });
 }
 
 async function flushCommandResults(){
@@ -109,9 +121,7 @@ async function flushCommandResults(){
     try{
       const ack=await bridgePost("/browser-command-result",{commandId:item.commandId,clientId:commandClientId,result:item.result});
       if(ack?.acknowledged!==true)break;
-      const latest=await chrome.storage.local.get(COMMAND_RESULTS_KEY);
-      const current=Array.isArray(latest[COMMAND_RESULTS_KEY])?latest[COMMAND_RESULTS_KEY]:[];
-      await chrome.storage.local.set({[COMMAND_RESULTS_KEY]:current.filter(value=>value.commandId!==item.commandId)});
+      await mutateCommandResults(current=>current.filter(value=>value.commandId!==item.commandId));
     }catch(error){break;}
   }
 }
