@@ -85,12 +85,12 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
       let remaining = 52000;
       const perTab = Math.max(500, Math.floor(52000 / tabs.length));
       const context = tabs.map((tab, index) => {
-        const header = "SOURCE " + (index + 1) + ": " + (tab.title || "Untitled tab") + "\\nURL: " + (tab.url || "") + "\\n";
+        const header = "SOURCE " + (index + 1) + ": " + (tab.title || "Untitled tab") + "\nURL: " + (tab.url || "") + "\n";
         const allowance = Math.max(0, Math.min(perTab, remaining - header.length));
         const block = header + (tab.text || tab.pageText || "").slice(0, allowance);
         remaining -= block.length + 2;
         return block;
-      }).join("\\n\\n--- NEXT TAB ---\\n\\n").slice(0, 56000);
+      }).join("\n\n--- NEXT TAB ---\n\n").slice(0, 56000);
       setCtx((current) => [
         ...current.filter((item) => item.kind !== "browser"),
         { id: uid(), label: tabs.length + " browser tab" + (tabs.length === 1 ? "" : "s"), text: context, kind: "browser" },
@@ -117,11 +117,11 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     let contextRemaining = 56000;
     const context = orderedContext.map((item) => {
       if (contextRemaining <= 0) return "";
-      const header = "[" + item.label + "]\\n";
+      const header = "[" + item.label + "]\n";
       const block = header + item.text.slice(0, Math.max(0, contextRemaining - header.length));
       contextRemaining -= block.length + 2;
       return block;
-    }).filter(Boolean).join("\\n\\n");
+    }).filter(Boolean).join("\n\n");
     const ac = new AbortController();
     abortRef.current = ac;
     const draft: Message = { id: uid(), role: "assistant", content: "", ...(isDemo ? { demo: true, model: "Demo provider" } : { model: s.model }) };
