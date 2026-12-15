@@ -112,7 +112,8 @@ fn start_browser_context_server(app: tauri::AppHandle, token: String) {
                     respond(request, 200, r#"{"ok":true,"service":"scouterbird-browser-bridge"}"#);
                     return;
                 }
-                if !matches!(request.method(), &Method::Post) || (request.url() != "/browser-context" && request.url() != "/browser-tabs") {
+                if !matches!(request.method(), &Method::Post)
+                    || !["/browser-context", "/browser-tabs", "/browser-command-poll", "/browser-command-result"].contains(&request.url()) {
                     respond(request, 404, r#"{"ok":false,"error":"Not found"}"#);
                     return;
                 }

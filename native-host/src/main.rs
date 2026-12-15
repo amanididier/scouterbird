@@ -119,6 +119,8 @@ mod tests {
     fn only_browser_context_routes_are_allowed() {
         assert!(allowed_route("/browser-context"));
         assert!(allowed_route("/browser-tabs"));
+        assert!(allowed_route("/browser-command-poll"));
+        assert!(allowed_route("/browser-command-result"));
         assert!(!allowed_route("/health"));
         assert!(!allowed_route("/"));
         assert!(!allowed_route("/browser-context/../health"));

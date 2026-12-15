@@ -142,11 +142,11 @@ async function flushOutbox(){
   return flushInProgress;
 }
 
-async function syncOpenTabs(){
+async function syncOpenTabs(forcePublish=false){
   const tabs=await chrome.tabs.query({});
   const snapshot=tabs.filter(readableTab).map(tab=>({id:tab.id,windowId:tab.windowId,title:tab.title||tab.url||"Untitled tab",url:tab.url,favIconUrl:tab.favIconUrl||"",active:Boolean(tab.active),pinned:Boolean(tab.pinned),lastAccessed:tab.lastAccessed||0}));
   const previous=await chrome.storage.local.get(TAB_KEY);
-  if(JSON.stringify(previous[TAB_KEY]||[])!==JSON.stringify(snapshot)){
+  if(forcePublish||JSON.stringify(previous[TAB_KEY]||[])!==JSON.stringify(snapshot)){
     await chrome.storage.local.set({[TAB_KEY]:snapshot});
     await enqueue({kind:"tabs",data:{tabs:snapshot,updatedAt:new Date().toISOString()}});
   }
@@ -154,7 +154,8 @@ async function syncOpenTabs(){
 }
 
 async function recover(){
-  await syncOpenTabs();
+  try{connectNativeHost();}catch(error){}
+  await syncOpenTabs(true);
   await flushOutbox();
 }
 chrome.runtime.onInstalled.addListener(async()=>{
