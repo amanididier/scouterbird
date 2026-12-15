@@ -12,7 +12,7 @@ fn respond(request: tiny_http::Request, status: u16, body: &str, origin: &str) {
     for (name, value) in [
         ("Access-Control-Allow-Origin", origin),
         ("Vary", "Origin"),
-        ("Access-Control-Allow-Methods", "POST, OPTIONS"),
+        ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"),
         ("Access-Control-Allow-Headers", "content-type"),
         ("Access-Control-Allow-Private-Network", "true"),
         ("Content-Type", "application/json"),
@@ -39,6 +39,10 @@ fn start_browser_context_server(app: tauri::AppHandle) {
                 continue;
             }
             if matches!(request.method(), &Method::Options) { respond(request, 204, "", &origin); continue; }
+            if matches!(request.method(), &Method::Get) && request.url() == "/health" {
+                respond(request, 200, r#"{"ok":true,"service":"scouterbird-browser-bridge"}"#, &origin);
+                continue;
+            }
             if !matches!(request.method(), &Method::Post) || (request.url() != "/browser-context" && request.url() != "/browser-tabs") {
                 respond(request, 404, "{\"ok\":false,\"error\":\"Not found\"}", &origin); continue;
             }
