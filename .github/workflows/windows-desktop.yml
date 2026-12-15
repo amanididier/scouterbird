@@ -93,8 +93,8 @@ jobs:
             $inputPath = Join-Path $env:TEMP "scouterbird-native-host-input.bin"
             $outputPath = Join-Path $env:TEMP "scouterbird-native-host-output.bin"
             [IO.File]::WriteAllBytes($inputPath, $frame)
-            $host = Resolve-Path "native-host/target/release/scouterbird-native-host.exe"
-            $hostProcess = Start-Process -FilePath $host -PassThru -Wait -RedirectStandardInput $inputPath -RedirectStandardOutput $outputPath
+            $nativeHostExe = Resolve-Path "native-host/target/release/scouterbird-native-host.exe"
+            $hostProcess = Start-Process -FilePath $nativeHostExe -PassThru -Wait -RedirectStandardInput $inputPath -RedirectStandardOutput $outputPath
             if ($hostProcess.ExitCode -ne 0) { throw "Native messaging host exited with code $($hostProcess.ExitCode)." }
             $replyBytes = [IO.File]::ReadAllBytes($outputPath)
             if ($replyBytes.Length -lt 4) { throw "Native messaging host returned no framed response." }
