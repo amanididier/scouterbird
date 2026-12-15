@@ -1,37 +1,40 @@
 # ScouterBird browser companion
 
-The Chromium extension keeps a live index of your open HTTP/HTTPS tabs. It updates when tabs open, close, change URL/title, or become active, and syncs metadata-only titles and URLs to the running desktop app at startup, on tab changes, and every minute. Page contents are not collected in the background.
+The Chromium extension keeps a live index of your open HTTP/HTTPS tabs. It updates when tabs open, close, change URL/title, or become active. Page contents are not collected in the background.
 
-## Install from the GitHub Actions download
+## Install
 
-1. Open the latest successful **Package ScouterBird browser extension** run in the repository's Actions tab.
-2. Download the artifact named **scouterbird-browser-extension**. GitHub downloads it as a ZIP file.
-3. Extract that ZIP once. The extracted folder must contain `manifest.json`, `background.js`, `content.js`, `popup.html`, `popup.css`, and `popup.js` directly inside it.
-4. Open `chrome://extensions` (or `edge://extensions`).
-5. Enable **Developer mode**, choose **Load unpacked**, and select that exact extracted folder—the one where `manifest.json` is visible. Do not select its parent folder, a Windows app folder, or the ZIP file.
-6. Open ScouterBird desktop first so its local browser-context bridge is running.
-7. Open the extension popup and choose **Allow all websites** to grant optional page access, or grant access one site at a time when scanning the current tab.
+1. Download the latest successful **Package ScouterBird browser extension** artifact from the repository's Actions tab.
+2. Extract the ZIP file.
+3. Open `chrome://extensions` (or `edge://extensions`).
+4. Enable **Developer mode**, choose **Load unpacked**, and select the extracted folder containing `manifest.json`.
+5. Open the ScouterBird desktop app at least once. It registers the native messaging host with Chrome and creates a random bridge credential in the operating system credential vault.
+6. If Chrome was already running during the first desktop launch, restart Chrome once so it discovers the newly registered native messaging host.
 
-If Chrome says the manifest is missing, the selected folder is one level too high or is not the browser extension folder. Open folders until you can see `manifest.json`, then select that folder.
+The toolbar icon is intentionally informational only. There is no popup, side panel, chat surface, or extension tab.
 
 ## Use it
 
-- **Current tab** reads the active website for the goal you enter.
-- **Selected tabs** reads only the checked tabs.
-- **All readable tabs** reads up to 40 open HTTP/HTTPS tabs you have permission to access.
-- When you submit a scan, the extension extracts the page text locally, sends the requested context to the running ScouterBird desktop app over `127.0.0.1:17381`, and adds it to the next composer question.
-- The AI can already see the live tab titles and URLs. It does not receive page content until you scan tabs and then send your question from the composer.
-- The extension also offers a right-click action for selected text.
+- **Shift + H** applies the existing multi-colour reading highlights.
+- The floating vertical reading rail navigates highlighted passages and can clear them.
+- Selecting text exposes the compact Copy action.
+- The extension keeps open-tab metadata locally and sends it to the desktop through Chrome Native Messaging.
+- Page content is captured only after you explicitly request a scan from the ScouterBird desktop app or use the selection context action.
+- Website access is permission-gated. Grant access only to sites you want ScouterBird to read.
 
 Browser-internal pages such as `chrome://`, browser settings, and some protected pages cannot be read by extensions.
 
-## Local desktop bridge
+## Authenticated desktop bridge
 
-The Tauri app listens only on `127.0.0.1:17381` for requests originating from a Chrome extension. The bridge accepts a browser-context payload and emits it to the desktop composer. It does not expose a public network listener. The extension has a narrowly scoped host permission for this loopback endpoint; page-reading permissions remain optional.
+The extension never makes direct HTTP requests to the desktop's localhost endpoint. It connects to the registered `app.scouterbird.browser` Native Messaging host. Chrome verifies the extension identity against the native host manifest. The native host obtains a separate random credential from the operating system credential vault and presents it to the desktop's loopback-only bridge.
+
+The desktop rejects requests without that credential. The credential is not exposed to page scripts, extension content scripts, or website origins. The loopback listener binds only to `127.0.0.1`.
+
+This protects the bridge from ordinary websites and unrelated browser origins. It is not intended to defend against malware already running as the same operating-system user, which may be able to invoke that user's credential vault.
 
 ## Privacy
 
-The extension tracks open-tab metadata locally. Page content is captured only after you explicitly request a scan. Scans can include one tab, checked tabs, or all readable tabs. A site permission is required before its page content can be read. You can revoke site access in Chrome's extension settings at any time.
+The extension tracks open-tab metadata locally. Page content is captured only after an explicit scan or selection action. A site permission is required before its page content can be read. You can revoke site access in Chrome's extension settings at any time.
 
 ## Relevance highlights
 
