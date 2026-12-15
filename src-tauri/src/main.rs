@@ -38,7 +38,7 @@ fn start_browser_context_server(app: tauri::AppHandle) {
                 continue;
             }
             if matches!(request.method(), &Method::Options) { respond(request, 204, "", &origin); continue; }
-            if !matches!(request.method(), &Method::Post) || request.url() != "/browser-context" {
+            if !matches!(request.method(), &Method::Post) || (request.url() != "/browser-context" && request.url() != "/browser-tabs") {
                 respond(request, 404, "{\"ok\":false,\"error\":\"Not found\"}", &origin); continue;
             }
             let mut body = String::new();
@@ -53,9 +53,16 @@ fn start_browser_context_server(app: tauri::AppHandle) {
             if payload.get("tabs").and_then(|tabs| tabs.as_array()).is_none() {
                 respond(request, 400, "{\"ok\":false,\"error\":\"No tab context provided\"}", &origin); continue;
             }
-            match app.emit("scouterbird://browser-context", payload) {
-                Ok(()) => { show_composer(&app); respond(request, 200, "{\"ok\":true}", &origin); },
-                Err(_) => respond(request, 503, "{\"ok\":false,\"error\":\"ScouterBird could not receive the context\"}", &origin),
+            if request.url() == "/browser-tabs" {
+                match app.emit("scouterbird://browser-tabs", payload) {
+                    Ok(()) => respond(request, 200, "{\"ok\":true}", &origin),
+                    Err(_) => respond(request, 503, "{\"ok\":false,\"error\":\"ScouterBird could not receive the tab index\"}", &origin),
+                }
+            } else {
+                match app.emit("scouterbird://browser-context", payload) {
+                    Ok(()) => { show_composer(&app); respond(request, 200, "{\"ok\":true}", &origin); },
+                    Err(_) => respond(request, 503, "{\"ok\":false,\"error\":\"ScouterBird could not receive the browser context\"}", &origin),
+                }
             }
         }
     });
