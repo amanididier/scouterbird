@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { LogoMark } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
+import { deleteGeminiKey, hasGeminiKey, isTauri, saveGeminiKey, streamAI } from "@/lib/ai";
 import {
   clearHistory, DEFAULT_SETTINGS, eventToCombo, findConflicts, openComposer, setState, uid, updateSettings, useStore,
   type Settings, type ShortcutAction,
@@ -75,40 +76,72 @@ function Seg<T extends string>({ value, options, onChange }: { value: T; options
 const PROVIDERS = [
   { id: "lovable", name: "Lovable AI", sub: "GPT-6 Astra through the Lovable AI Gateway. No key needed.", ready: true },
   { id: "demo", name: "Demo mode", sub: "Deterministic, clearly labelled sample responses.", ready: true },
-  { id: "gemini", name: "Google Gemini", sub: "Bring your own key — stored in the OS keychain by the desktop app.", ready: false },
+  { id: "gemini", name: "Google Gemini", sub: "Bring your own key — securely stored in the OS keychain.", ready: true },
   { id: "openai-compatible", name: "OpenAI-compatible", sub: "Any provider with an OpenAI-style API — desktop app only.", ready: false },
 ] as const;
 
 function AiTab() {
   const s = useStore((x) => x.settings);
   const [status, setStatus] = useState<"idle" | "testing" | "ok" | "fail">("idle");
+  const [apiKey, setApiKey] = useState("");
+  const [hasKey, setHasKey] = useState(false);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { void hasGeminiKey().then(setHasKey).catch(() => setHasKey(false)); }, []);
+  async function saveKey() {
+    setSaving(true);
+    try { await saveGeminiKey(apiKey); setHasKey(true); setApiKey(""); toast.success("Gemini key saved in your system keychain."); }
+    catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
+    finally { setSaving(false); }
+  }
+  async function removeKey() {
+    try { await deleteGeminiKey(); setHasKey(false); toast.success("Gemini key removed from the system keychain."); }
+    catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
+  }
   async function test() {
     if (s.provider === "demo") { setStatus("ok"); return; }
     setStatus("testing");
+    const controller = new AbortController();
     try {
-      const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: "Reply with: OK" }] }) });
-      const t = await r.text();
-      setStatus(r.ok && t.trim() && !t.includes("SB_ERROR") ? "ok" : "fail");
+      const gen = streamAI({ messages: [{ id: "provider-test", role: "user", content: "Reply with exactly: ScouterBird connection successful." }], context: "", provider: s.provider, model: s.model, signal: controller.signal });
+      let result = "";
+      for await (const chunk of gen) result += chunk;
+      setStatus(result.trim() ? "ok" : "fail");
     } catch { setStatus("fail"); }
   }
   return (
     <div>
       <div className="grid gap-2">
         {PROVIDERS.map((p) => (
-          <button key={p.id} disabled={!p.ready} onClick={() => { updateSettings({ provider: p.id }); setStatus("idle"); }}
+          <button key={p.id} disabled={!p.ready} onClick={() => { updateSettings({ provider: p.id, ...(p.id === "gemini" ? { model: "gemini-2.5-flash" } : p.id === "lovable" ? { model: "openai/gpt-6-astra" } : {}) }); setStatus("idle"); }}
             className={cn("flex items-center justify-between rounded-xl border px-4 py-3 text-left disabled:opacity-50", s.provider === p.id ? "border-ring bg-accent" : "border-border")}>
             <span><span className="block text-sm font-medium">{p.name}</span><span className="text-xs text-muted-foreground">{p.sub}</span></span>
-            {!p.ready && <span className="text-[11px] text-muted-foreground">Desktop app</span>}
+            {!p.ready && <span className="text-[11px] text-muted-foreground">Coming later</span>}
           </button>
         ))}
       </div>
+      {s.provider === "gemini" && (
+        <div className="mt-5 rounded-xl border border-border p-4">
+          <div className="text-sm font-medium">Gemini API key</div>
+          <p className="mt-1 text-xs text-muted-foreground">{isTauri() ? "Your key is stored in Windows Credential Manager or macOS Keychain. It is not saved in conversation storage." : "Secure key storage is available in the installed desktop app, not the browser preview."}</p>
+          <label className="mt-3 block text-xs font-medium" htmlFor="gemini-key">API key</label>
+          <input id="gemini-key" type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={hasKey ? "A key is already saved. Enter a new one to replace it." : "Paste your Gemini API key"} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-ring" />
+          <div className="mt-3 flex items-center gap-2">
+            <button disabled={!apiKey.trim() || saving || !isTauri()} onClick={() => void saveKey()} className="rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-40">{saving ? "Saving…" : hasKey ? "Replace key" : "Save key securely"}</button>
+            {hasKey && <button onClick={() => void removeKey()} className="rounded-full border border-border px-3 py-1.5 text-xs">Remove key</button>}
+            <span className="ml-auto text-xs text-muted-foreground">{hasKey ? "Key saved" : "No key saved"}</span>
+          </div>
+          <label className="mt-4 block text-xs font-medium" htmlFor="gemini-model">Gemini model ID</label>
+          <input id="gemini-model" value={s.model} onChange={(e) => updateSettings({ model: e.target.value })} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-ring" />
+        </div>
+      )}
       <div className="mt-6">
-        <Row title="Model" sub={s.provider === "demo" ? "Simulated responses" : "openai/gpt-6-astra"}><span className="text-sm">{s.provider === "demo" ? "Demo" : "GPT-6 Astra"}</span></Row>
-        <Toggle k="streaming" title="Stream responses" sub="Show answers word by word as they arrive." />
-        <Row title="Connection" sub={{ idle: "Not tested yet", testing: "Testing…", ok: "Connected", fail: "Couldn't reach the provider" }[status]}>
-          <button onClick={() => void test()} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary">Test connection</button>
+        <Row title="Model" sub={s.provider === "demo" ? "Simulated responses" : s.model}><span className="text-sm">{s.provider === "demo" ? "Demo" : s.provider === "gemini" ? "Gemini BYOK" : "Lovable AI"}</span></Row>
+        <Toggle k="streaming" title="Stream responses" sub="Show answers as they arrive." />
+        <Row title="Connection" sub={{ idle: "Not tested yet", testing: "Testing…", ok: "Connected", fail: "Connection failed — check provider, key and quota" }[status]}>
+          <button onClick={() => void test()} disabled={status === "testing"} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary disabled:opacity-50">Test connection</button>
         </Row>
-        <Row title="Usage" sub="Lovable AI usage is billed to this workspace's AI credits."><span className="text-xs text-muted-foreground">—</span></Row>
+        <Row title="Lovable AI" sub="Uses the ScouterBird Lovable workspace integration for quick testing."><span className="text-xs text-muted-foreground">Workspace AI</span></Row>
+        <Row title="Usage" sub="Provider usage and quotas depend on the selected provider."><span className="text-xs text-muted-foreground">Provider dashboard</span></Row>
       </div>
     </div>
   );
