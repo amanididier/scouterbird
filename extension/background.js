@@ -3,7 +3,9 @@ const CONTEXT_KEY="scouterBirdLatestContext";
 const OUTBOX_KEY="scouterBirdBridgeOutbox";
 const MAX_PAGE_TEXT=26000;
 const MAX_OUTBOX=500;
-const BRIDGE="http://127.0.0.1:17381";
+const NATIVE_HOST="app.scouterbird.browser";
+let nativePort=null;
+const pendingNative=new Map();
 
 // Durable state belongs in chrome.storage.local because MV3 workers can stop
 // between any two events. These locks only prevent races within one live worker.
@@ -23,15 +25,43 @@ function mutateOutbox(mutator){
   return operation;
 }
 
-async function bridgePost(path,payload){
-  const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),8000);
-  try{
-    const response=await fetch(BRIDGE+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal:controller.signal,cache:"no-store"});
-    if(!response.ok)throw new Error("Bridge returned HTTP "+response.status);
-    const result=await response.json();
-    if(!result.ok||result.acknowledged!==true)throw new Error(result.error||"Bridge did not acknowledge the event");
-    return result;
-  }finally{clearTimeout(timeout);}
+function connectNativeHost(){
+  if(nativePort)return nativePort;
+  const port=chrome.runtime.connectNative(NATIVE_HOST);
+  nativePort=port;
+  port.onMessage.addListener(message=>{
+    const pending=pendingNative.get(message?.id);
+    if(!pending)return;
+    clearTimeout(pending.timeout);
+    pendingNative.delete(message.id);
+    if(message.ok&&message.acknowledged===true)pending.resolve(message);
+    else pending.reject(new Error(message.error||"Desktop did not acknowledge the browser event"));
+  });
+  port.onDisconnect.addListener(()=>{
+    const reason=chrome.runtime.lastError?.message||"ScouterBird native messaging host disconnected";
+    nativePort=null;
+    for(const [id,pending] of pendingNative){
+      clearTimeout(pending.timeout);
+      pending.reject(new Error(reason));
+      pendingNative.delete(id);
+    }
+  });
+  return port;
+}
+
+function bridgePost(path,payload){
+  return new Promise((resolve,reject)=>{
+    const id=crypto.randomUUID();
+    let port;
+    try{port=connectNativeHost();}catch(error){reject(error);return;}
+    const timeout=setTimeout(()=>{
+      pendingNative.delete(id);
+      reject(new Error("Timed out waiting for ScouterBird desktop acknowledgement"));
+    },12000);
+    pendingNative.set(id,{resolve,reject,timeout});
+    try{port.postMessage({type:"bridge_request",id,path,payload});}
+    catch(error){clearTimeout(timeout);pendingNative.delete(id);reject(error);}
+  });
 }
 
 async function enqueue(payload){
