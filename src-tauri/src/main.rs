@@ -43,7 +43,8 @@ fn delete_gemini_api_key() -> Result<(), String> {
 #[tauri::command]
 async fn lovable_chat(app: tauri::AppHandle, request_id: String, messages: Vec<ChatMessage>, context: Option<String>) -> Result<(), String> {
     let client = reqwest::Client::builder().timeout(Duration::from_secs(180)).build().map_err(|e| e.to_string())?;
-    let response = client.post(LOVABLE_ENDPOINT).json(&serde_json::json!({
+    let endpoint = std::env::var("SCOUTERBIRD_LOVABLE_CHAT_URL").unwrap_or_else(|_| LOVABLE_ENDPOINT.to_string());
+    let response = client.post(endpoint).json(&serde_json::json!({
         "messages": messages,
         "context": context.unwrap_or_default()
     })).send().await.map_err(|e| format!("Lovable AI connection failed: {e}"))?;
