@@ -46,7 +46,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     const onKey = (e: KeyboardEvent) => {
       const s = getState().settings;
       if (s.shortcutsPaused) return;
-      if (matchShortcut(e, s.shortcuts.open)) { e.preventDefault(); openComposer(!getState().composerOpen); return; }
+      if (!isTauri() && matchShortcut(e, s.shortcuts.open)) { e.preventDefault(); openComposer(!getState().composerOpen); return; }
       if (!getState().composerOpen) return;
       if (matchShortcut(e, s.shortcuts.close)) { e.preventDefault(); openComposer(false); }
       else if (matchShortcut(e, s.shortcuts.newConversation)) { e.preventDefault(); newConversation(); }
@@ -181,7 +181,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   async function onFiles(files: FileList | null) {
     for (const f of Array.from(files ?? [])) {
       const textual = f.type.startsWith("text/") || /\.(md|txt|csv|json|ts|tsx|js|py|html|css)$/i.test(f.name);
-      if (!textual) { toast.error(`${f.name}: images and PDFs are read by the desktop app; the web preview accepts text files.`); continue; }
+      if (!textual) { toast.error(`${f.name}: PDF and image reading is not available yet; attach a text-based file instead.`); continue; }
       if (f.size > MAX_FILE) { toast.error(`${f.name} is larger than 200 KB`); continue; }
       const body = await f.text();
       setCtx((c) => [...c, { id: uid(), label: f.name, text: body, kind: "file" }]);
