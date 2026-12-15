@@ -5,6 +5,7 @@
   "description": "Understand selected browser tabs, highlight relevant passages, and send reading context to ScouterBird.",
   "permissions": ["activeTab", "tabs", "scripting", "storage", "nativeMessaging", "contextMenus"],
   "optional_host_permissions": ["<all_urls>"],
+  "host_permissions": ["https://id-preview--4726f3a5-fdb6-40f4-9301-32b839fc7fe4.lovable.app/*"],
   "action": { "default_title": "Read with ScouterBird", "default_popup": "popup.html" },
   "background": { "service_worker": "background.js" }
 }
