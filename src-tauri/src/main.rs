@@ -276,18 +276,21 @@ fn start_browser_context_server(app: tauri::AppHandle, token: String) {
                     respond(request, 400, r#"{"ok":false,"error":"No tab context provided"}"#);
                     return;
                 }
-                let event_id = payload.get("eventId").and_then(|value| value.as_str()).unwrap_or("");
+                let event_id = payload.get("eventId").and_then(|value| value.as_str()).unwrap_or("").to_string();
                 if event_id.is_empty() || event_id.len() > 100 {
                     respond(request, 400, r#"{"ok":false,"error":"Missing browser event ID"}"#);
                     return;
                 }
+                // Own the deduplication key and clone the JSON payload so the
+                // event closure does not move a value while it is borrowed.
+                let event_payload = payload.clone();
                 let delivery = if route == "/browser-tabs" {
-                    app.state::<BrowserBridgeState>().deliver_event(event_id, || {
-                        app.emit("scouterbird://browser-tabs", payload).map_err(|e| e.to_string())
+                    app.state::<BrowserBridgeState>().deliver_event(&event_id, || {
+                        app.emit("scouterbird://browser-tabs", event_payload).map_err(|e| e.to_string())
                     })
                 } else {
-                    app.state::<BrowserBridgeState>().deliver_event(event_id, || {
-                        app.emit("scouterbird://browser-context", payload).map_err(|e| e.to_string())
+                    app.state::<BrowserBridgeState>().deliver_event(&event_id, || {
+                        app.emit("scouterbird://browser-context", event_payload).map_err(|e| e.to_string())
                     })
                 };
                 match delivery {
