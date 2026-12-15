@@ -41,7 +41,7 @@ jobs:
               assert icon.is_file(), f"Missing {size}px icon"
               with icon.open("rb") as f:
                   header=f.read(24)
-              assert header[:8] == b"\\x89PNG\\r\\n\\x1a\\n", f"{icon} is not a PNG"
+              assert header[:8] == __import__("base64").b64decode("iVBORw0KGgo="), f"{icon} is not a PNG"
               width,height=struct.unpack(">II",header[16:24])
               assert (width,height)==(int(size),int(size)), f"{icon} has unexpected dimensions: {width}x{height}"
           assert not any(Path("extension").glob("popup.*")), "Unused popup UI must not ship"
