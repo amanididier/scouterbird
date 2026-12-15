@@ -52,8 +52,13 @@ fn forward(value: &Value) -> Result<Value, String> {
     if token.len() < 64 || token.len() > 256 {
         return Err("The desktop bridge credential is invalid".into());
     }
-    let body = serde_json::to_vec(&json!({...payload, "eventId": payload.get("eventId").cloned().unwrap_or(Value::String(id.to_string()))}))
-        .map_err(|e| e.to_string())?;
+    let mut forwarded = payload.clone();
+    if let Some(object) = forwarded.as_object_mut() {
+        object.insert("eventId".into(), payload.get("eventId").cloned().unwrap_or(Value::String(id.to_string())));
+    } else {
+        return Err("Request payload must be an object".into());
+    }
+    let body = serde_json::to_vec(&forwarded).map_err(|e| e.to_string())?;
 
     let mut stream = TcpStream::connect(BRIDGE).map_err(|_| "ScouterBird desktop bridge is not running".to_string())?;
     stream.set_read_timeout(Some(Duration::from_secs(10))).map_err(|e| e.to_string())?;
