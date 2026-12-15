@@ -105,7 +105,7 @@ export function Composer() {
     if (!element) return;
     const resize = () => {
       const rect = element.getBoundingClientRect();
-      void invoke("resize_composer", { width: Math.ceil(rect.width), height: Math.ceil(rect.height) + 24 }).catch(() => undefined);
+      void invoke("resize_composer", { width: Math.ceil(rect.width) + 48, height: Math.ceil(rect.height) + 24 }).catch(() => undefined);
     };
     const observer = new ResizeObserver(resize);
     observer.observe(element);
