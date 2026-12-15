@@ -108,5 +108,5 @@ Run it manually from the Actions tab or push to the configured branches. It prod
 - The hosted Lovable AI endpoint must remain deployed and reachable for the Lovable provider and extension semantic ranking.
 - Gemini BYOK is available in the native desktop runtime, not browser preview.
 - Native messaging requires the extension ID to be registered in the browser's native host manifest.
-- Screen capture, OCR for scanned PDFs, full active-application content extraction and universal text insertion are not yet implemented. The current Insert action copies text for the user to paste.
+- Screen capture/OCR for scanned PDFs and full active-application content extraction are not yet implemented. Insert performs a best-effort native paste into the previously active application; macOS may require Accessibility permission, and unsupported targets fall back to copying the response.
 - Scanned PDF OCR is not included; PDF.js extracts selectable text.
