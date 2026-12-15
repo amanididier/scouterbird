@@ -23,6 +23,7 @@ struct BrowserBridgeState {
     data: Mutex<BrowserBridgeData>,
     changed: Condvar,
     path: std::path::PathBuf,
+    session_id: String,
 }
 impl BrowserBridgeState {
     fn new(path: std::path::PathBuf) -> Result<Self, String> {
@@ -50,7 +51,7 @@ impl BrowserBridgeState {
             let result_expiry = now_millis().saturating_sub(24 * 60 * 60 * 1000);
             data.results.retain(|_, result| result.get("createdAt").and_then(|v| v.as_u64()).unwrap_or(0) >= result_expiry);
         }
-        Ok(Self { data: Mutex::new(data), changed: Condvar::new(), path })
+        Ok(Self { data: Mutex::new(data), changed: Condvar::new(), path, session_id: uuid::Uuid::new_v4().to_string() })
     }
 
     fn persist(&self, data: &BrowserBridgeData) -> Result<(), String> {
@@ -75,6 +76,8 @@ impl BrowserBridgeState {
         }
         std::fs::rename(&temporary, &self.path).map_err(|e| format!("Could not commit browser bridge journal: {e}"))
     }
+
+    fn session_id(&self) -> &str { &self.session_id }
 
     fn enqueue(&self, command: serde_json::Value) -> Result<(), String> {
         let mut data = self.data.lock().map_err(|_| "Browser command queue is unavailable")?;
@@ -250,7 +253,7 @@ fn start_browser_context_server(app: tauri::AppHandle, token: String) {
                         return;
                     }
                     match app.state::<BrowserBridgeState>().lease_next(client_id, now_millis()) {
-                        Ok(command) => respond_json(request, 200, &serde_json::json!({"ok":true,"command":command})),
+                        Ok(command) => respond_json(request, 200, &serde_json::json!({"ok":true,"sessionId":app.state::<BrowserBridgeState>().session_id(),"command":command})),
                         Err(error) => respond(request, 503, &serde_json::json!({"ok":false,"error":error}).to_string()),
                     }
                     return;

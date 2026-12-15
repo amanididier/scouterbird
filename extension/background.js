@@ -2,6 +2,7 @@ const TAB_KEY="scouterBirdOpenTabs";
 const CONTEXT_KEY="scouterBirdLatestContext";
 const OUTBOX_KEY="scouterBirdBridgeOutbox";
 const COMMAND_RESULTS_KEY="scouterBirdPendingCommandResults";
+const DESKTOP_SESSION_KEY="scouterBirdDesktopSessionId";
 const MAX_COMMAND_RESULTS=100;
 const MAX_PAGE_TEXT=26000;
 const MAX_OUTBOX=500;
@@ -132,6 +133,14 @@ async function pollDesktopCommands(){
   try{
     await flushCommandResults();
     const response=await bridgePost("/browser-command-poll",{clientId:commandClientId},true);
+    const desktopSessionId=response?.sessionId;
+    if(typeof desktopSessionId==="string"&&desktopSessionId){
+      const session=await chrome.storage.local.get(DESKTOP_SESSION_KEY);
+      if(session[DESKTOP_SESSION_KEY]!==desktopSessionId){
+        await chrome.storage.local.set({[DESKTOP_SESSION_KEY]:desktopSessionId});
+        await syncOpenTabs(true);
+      }
+    }
     const command=response?.command;
     if(!command?.id)return;
     const stored=await chrome.storage.local.get(COMMAND_RESULTS_KEY);
@@ -190,8 +199,8 @@ async function syncOpenTabs(forcePublish=false){
   const snapshot=tabs.filter(readableTab).map(tab=>({id:tab.id,windowId:tab.windowId,title:tab.title||tab.url||"Untitled tab",url:tab.url,favIconUrl:tab.favIconUrl||"",active:Boolean(tab.active),pinned:Boolean(tab.pinned),lastAccessed:tab.lastAccessed||0}));
   const previous=await chrome.storage.local.get(TAB_KEY);
   if(forcePublish||JSON.stringify(previous[TAB_KEY]||[])!==JSON.stringify(snapshot)){
-    await chrome.storage.local.set({[TAB_KEY]:snapshot});
     await enqueue({kind:"tabs",data:{tabs:snapshot,clientId:commandClientId,updatedAt:new Date().toISOString()}});
+    await chrome.storage.local.set({[TAB_KEY]:snapshot});
   }
   return snapshot;
 }
