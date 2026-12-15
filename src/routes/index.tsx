@@ -18,7 +18,6 @@ function NotesWorkspace() {
   const [query, setQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [attachmentKind, setAttachmentKind] = useState<"image" | "document">("document");
 
   useEffect(() => {
     if (notes.length === 0) createNote();
@@ -34,7 +33,6 @@ function NotesWorkspace() {
     saveNote({ ...active, ...patch, updatedAt: Date.now() });
   }
   function addAttachment(kind: "image" | "document") {
-    setAttachmentKind(kind);
     if (fileRef.current) {
       fileRef.current.accept = kind === "image" ? "image/*" : ".txt,.md,.pdf,.doc,.docx,.csv";
       fileRef.current.click();
