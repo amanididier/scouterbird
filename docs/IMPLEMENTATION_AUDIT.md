@@ -87,8 +87,8 @@ This audit is source-code inspection only. The current environment could not clo
 
 The browser companion is now implemented in source on `main`:
 
-- Manifest V3 extension tracks open HTTP/HTTPS tab metadata across tab create, update, activation, replacement, close, and browser startup events.
-- Page content remains on-demand: users can scan the active tab, checked tabs, or up to 40 readable tabs after granting site access.
+- Manifest V3 extension tracks open HTTP/HTTPS tab metadata across tab create, update, activation, replacement, close, and browser startup events; it syncs titles/URLs to the desktop at startup, on changes, and every minute.
+- Page content remains on-demand: users can scan the active tab, checked tabs, or up to 40 readable tabs after granting site access. The AI receives metadata-only tab awareness continuously and full page text only after an explicit scan.
 - Captured sources include page titles and URLs; the desktop composer receives them as a browser-context chip.
 - A local-only Tauri bridge listens on `127.0.0.1:17381`; the extension is scoped to that loopback endpoint and optional website permissions.
 - The composer forwards a bounded context payload to the existing AI chat route and asks the model to cite source titles/URLs when comparing browser material.
