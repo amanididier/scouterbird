@@ -45,4 +45,4 @@ bun run test
 
 ## Releases and updates
 
-Every push to `main` runs the Windows desktop build and uploads a 30-day installer artifact to GitHub Actions. Push a version tag such as `v0.2.0` to publish a GitHub Release with the Windows installer attached. The app's **Settings → About** page checks GitHub Releases for a newer version and links to its download page.
+Every push to `main` runs the Windows desktop build and uploads a 30-day installer artifact to GitHub Actions. To publish the first release from the Actions tab, run **Build ScouterBird for Windows** with `release_tag` set to a version such as `v0.2.0`; future version tags pushed to GitHub publish automatically. The app's **Settings → About** page checks GitHub Releases for a newer version and links to its download page.
