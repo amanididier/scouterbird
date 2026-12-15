@@ -21,15 +21,15 @@ async function scan(tabIds) {
   const goal = $("goal").value.trim();
   if (!goal) { $("message").textContent = "Add a reading goal so ScouterBird knows what to look for."; $("goal").focus(); return; }
   $("message").textContent = "Reading selected tabs and marking relevant passages…";
+  const selectedTabs = tabIds.map((id) => tabs.find((tab) => tab.id === id)).filter(Boolean);
+  const origins = [...new Set(selectedTabs.map((tab) => new URL(tab.url).origin + "/*"))];
+  if (origins.length && !(await chrome.permissions.request({ origins }))) { $("message").textContent = "Site access was not granted. No tabs were read."; return; }
   let completed = 0, failures = 0;
   const collected = [];
   for (const tabId of tabIds) {
     const tab = tabs.find(t => t.id === tabId);
     if (!tab) continue;
     try {
-      const origin = new URL(tab.url).origin + "/*";
-      const granted = await chrome.permissions.contains({origins:[origin]}) || await chrome.permissions.request({origins:[origin]});
-      if (!granted) { failures++; continue; }
       await chrome.scripting.executeScript({target:{tabId},files:["content.js"]});
       const result = await chrome.tabs.sendMessage(tabId,{type:"SCOUTER_SCAN",goal});
       if (result?.context) {
