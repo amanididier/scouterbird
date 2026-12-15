@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, Link, createRootRouteWithContext, useRouter, useRouterState, HeadContent, Scripts, type ErrorComponentProps } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
-import { FileText, Search, Settings as SettingsIcon, UserRound } from "lucide-react";
+import { FileText, History as HistoryIcon, Search, Settings as SettingsIcon, UserRound } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import { Composer } from "@/components/composer/Composer";
 import { Wordmark } from "@/components/brand/Logo";
@@ -59,11 +59,12 @@ function RootComponent() {
           <Link to="/" aria-label="ScouterBird home" className="shrink-0"><Wordmark /></Link>
           <nav className="absolute left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-secondary/70 p-1">
             <Link to="/" activeOptions={{ exact: true }} className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground data-[status=active]:bg-background data-[status=active]:text-foreground data-[status=active]:shadow-sm"><FileText className="h-3.5 w-3.5" />Notes</Link>
+            <Link to="/history" className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground data-[status=active]:bg-background data-[status=active]:text-foreground data-[status=active]:shadow-sm"><HistoryIcon className="h-3.5 w-3.5" />History</Link>
             <a href="/#notes-search" className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"><Search className="h-3.5 w-3.5" />Search</a>
           </nav>
           <div className="flex items-center gap-2">
             <Link to="/settings" aria-label="Settings" title="Settings" className="icon-btn h-9 w-9"><SettingsIcon className="h-[17px] w-[17px]" /></Link>
-            <button aria-label="User profile" title="Profile" className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-secondary text-muted-foreground transition-colors hover:text-foreground"><UserRound className="h-4 w-4" /></button>
+            <div aria-label="Local workspace" title="Local workspace" className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-secondary text-muted-foreground"><UserRound className="h-4 w-4" /></div>
           </div>
         </div>
       </header>
