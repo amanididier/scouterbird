@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Outlet, Link, createRootRouteWithContext, useRouter, HeadContent, Scripts, type ErrorComponentProps } from "@tanstack/react-router";
+import { Outlet, Link, createRootRouteWithContext, useRouter, useRouterState, HeadContent, Scripts, type ErrorComponentProps } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 import { FileText, Search, Settings as SettingsIcon, UserRound } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
@@ -44,6 +44,13 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const searchStr = useRouterState({ select: (state) => state.location.searchStr });
+  const overlay = new URLSearchParams(searchStr).get("overlay") === "1";
+  if (overlay) return <QueryClientProvider client={queryClient}>
+    <ThemeSync />
+    <div className="min-h-screen bg-transparent px-3 py-3"><Composer forceOpen /></div>
+    <Toaster position="top-center" />
+  </QueryClientProvider>;
   return <QueryClientProvider client={queryClient}>
     <ThemeSync />
     <div className="min-h-screen bg-background text-foreground">
