@@ -1,14 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "ScouterBird — Read with context",
-  "version": "0.1.0",
-  "description": "Understand selected browser tabs, highlight relevant passages, and send reading context to ScouterBird.",
-  "permissions": ["activeTab", "tabs", "scripting", "storage", "nativeMessaging"],
+  "name": "ScouterBird — Browser companion",
+  "version": "0.2.0",
+  "description": "Keep track of your open tabs and bring selected page context into ScouterBird when you ask.",
+  "permissions": ["tabs", "scripting", "storage", "nativeMessaging", "contextMenus"],
   "optional_host_permissions": ["<all_urls>"],
-  "action": {
-    "default_title": "Read with ScouterBird",
-    "default_popup": "popup.html"
-  },
-  "background": { "service_worker": "background.js" },
-  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+  "action": {"default_title":"ScouterBird browser companion","default_popup":"popup.html"},
+  "background":{"service_worker":"background.js"},
+  "icons":{"16":"icons/icon16.png","32":"icons/icon32.png","48":"icons/icon48.png","128":"icons/icon128.png"}
 }
