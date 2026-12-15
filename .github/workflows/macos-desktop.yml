@@ -25,6 +25,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin
+      - name: Test authenticated browser native messaging host
+        run: cargo test --manifest-path native-host/Cargo.toml
       - name: Build authenticated browser native messaging host
         run: cargo build --release --target aarch64-apple-darwin --manifest-path native-host/Cargo.toml
       - name: Stage native host as a desktop bundle resource
