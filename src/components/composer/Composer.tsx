@@ -198,6 +198,16 @@ export function Composer() {
     await navigator.clipboard.writeText(t);
     toast.success(msg);
   }
+  async function insert(t: string) {
+    if (!isTauri()) { await copy(t, "Copied — paste into your app"); return; }
+    try {
+      await invoke("insert_text", { text: t });
+      toast.success("Inserted into the previous application");
+    } catch (error) {
+      await copy(t, "Copied — paste into your app");
+      toast.error(String(error));
+    }
+  }
 
   const align = settings.position === "bottom-left" ? "left-6" : settings.position === "bottom-right" ? "right-6" : "left-1/2 -translate-x-1/2";
   const anim = reduce ? {} : { initial: { opacity: 0, y: 16, scale: 0.98 }, animate: { opacity: 1, y: 0, scale: 1 }, exit: { opacity: 0, y: 12, scale: 0.98 }, transition: { type: "spring" as const, stiffness: 420, damping: 34 } };
@@ -240,7 +250,7 @@ export function Composer() {
                           {m.content && !(streaming && m === live) && !m.error && (
                             <div className="mt-2 flex items-center gap-1 text-muted-foreground">
                               <button className="chip-btn" onClick={() => void copy(m.content)}><Copy className="h-3 w-3" />Copy</button>
-                              <button className="chip-btn" onClick={() => void copy(m.content, "Copied — paste into your app with Ctrl+V")}><TextCursorInput className="h-3 w-3" />Insert</button>
+                              <button className="chip-btn" onClick={() => void insert(m.content)}><TextCursorInput className="h-3 w-3" />Insert</button>
                               {i === messages.length - 1 && <button className="chip-btn" onClick={regenerate}><RotateCcw className="h-3 w-3" />Regenerate</button>}
                               <span className="ml-auto text-[11px]">{m.model}</span>
                             </div>
