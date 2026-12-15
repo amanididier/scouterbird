@@ -136,13 +136,11 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean }) {
       const textual = file.type.startsWith("text/") || /\.(md|txt|csv|json|ts|tsx|js|py|html|css)$/i.test(file.name);
       if (!textual) { toast.error(`${file.name}: this composer currently accepts text-based files only.`); continue; }
       if (file.size > MAX_FILE) { toast.error(`${file.name} is larger than 200 KB`); continue; }
-      setCtx((items) => [...items, { id: uid(), label: file.name, text: awaitFileText(file), kind: "file" }]);
+      const body = await file.text();
+      setCtx((items) => [...items, { id: uid(), label: file.name, text: body, kind: "file" }]);
     }
   }
 
-  async function awaitFileText(file: File) {
-    return file.text();
-  }
 
   async function pasteSelection() {
     if (!settings.selectedText) { toast.error("Selected-text capture is off in Context permissions."); return; }
