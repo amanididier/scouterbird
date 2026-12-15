@@ -38,6 +38,7 @@ export function Composer() {
   const messages = [...(conv?.messages ?? []), ...(live ? [live] : [])];
   const hasResponse = messages.length > 0;
   const expanded = text.includes("\n") || text.length > 60 || ctx.length > 0;
+  useEffect(() => { setCtx([]); }, [activeId]);
 
   // Global keyboard handling (in the desktop app the open shortcut is registered system-wide by Tauri).
   useEffect(() => {
@@ -47,7 +48,7 @@ export function Composer() {
       if (matchShortcut(e, s.shortcuts.open)) { if (!isTauri()) { e.preventDefault(); openComposer(!getState().composerOpen); } return; }
       if (!getState().composerOpen) return;
       if (matchShortcut(e, s.shortcuts.close)) { e.preventDefault(); openComposer(false); }
-      else if (matchShortcut(e, s.shortcuts.newConversation)) { e.preventDefault(); newConversation(); }
+      else if (matchShortcut(e, s.shortcuts.newConversation)) { e.preventDefault(); newConversation(); setCtx([]); }
       else if (matchShortcut(e, s.shortcuts.focusInput)) { e.preventDefault(); taRef.current?.focus(); }
       else if (matchShortcut(e, s.shortcuts.copyLatest)) {
         e.preventDefault();
@@ -153,7 +154,6 @@ export function Composer() {
     } finally {
       setLive(null);
       setStreaming(false);
-      setCtx([]);
     }
   }
 
