@@ -73,7 +73,11 @@ fn ensure_bridge_token() -> Result<String, String> {
     if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
     if let Ok(token) = std::fs::read_to_string(&path) { if !token.trim().is_empty() { return Ok(token.trim().to_string()); } }
     let token = uuid::Uuid::new_v4().to_string();
-    std::fs::write(path, &token).map_err(|e| e.to_string())?;
+    std::fs::write(&path, &token).map_err(|e| e.to_string())?;
+    #[cfg(unix)] {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
     Ok(token)
 }
 fn serve_bridge(mut stream: TcpStream, app: &tauri::AppHandle, token: &str) {
