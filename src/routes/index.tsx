@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getVersion, isTauri } from "@tauri-apps/api/app";
 import { ArrowRight, Check, Keyboard, Plug, ShieldCheck, Sparkles } from "lucide-react";
 import { LogoMark } from "@/components/brand/Logo";
 import { openComposer, updateSettings, useStore } from "@/lib/store";
@@ -75,11 +76,51 @@ function ProviderPicker() {
 
 function Overview() {
   const s = useStore((x) => x.settings);
+  const [update, setUpdate] = useState<{ version: string; url: string } | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const checkForUpdates = async () => {
+      setCheckingUpdate(true);
+      try {
+        const installed = isTauri() ? await getVersion() : "0.1.0";
+        const response = await fetch("https://api.github.com/repos/amanididier/scouterbird/releases/latest", {
+          headers: { Accept: "application/vnd.github+json" },
+        });
+        if (!response.ok) return;
+        const release = await response.json() as { tag_name?: string; html_url?: string; draft?: boolean; prerelease?: boolean };
+        const latest = (release.tag_name ?? "").replace(/^v/, "");
+        const currentParts = installed.split(".").map(Number);
+        const latestParts = latest.split(".").map(Number);
+        const newer = latestParts.some((part, index) => part > (currentParts[index] ?? 0) &&
+          latestParts.slice(0, index).every((value, i) => value === (currentParts[i] ?? 0)));
+        if (active && newer && release.html_url && !release.draft && !release.prerelease) {
+          setUpdate({ version: release.tag_name ?? latest, url: release.html_url });
+        } else if (active) setUpdate(null);
+      } catch {
+        // Update checks are best-effort; they must never block the dashboard.
+      } finally {
+        if (active) setCheckingUpdate(false);
+      }
+    };
+    void checkForUpdates();
+    return () => { active = false; };
+  }, []);
   const count = useStore((x) => x.conversations.length);
   const recent = useStore((x) => x.conversations.slice(0, 4));
   return (
     <div className="mx-auto max-w-3xl px-6 py-12">
-      <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
+        {update ? (
+          <a href={update.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full border border-link/30 bg-accent px-3 py-1.5 text-xs font-medium text-link hover:bg-accent/80">
+            <span className="h-1.5 w-1.5 rounded-full bg-link" /> Update available · {update.version} <ArrowRight className="h-3 w-3" />
+          </a>
+        ) : (
+          <span className="text-xs text-muted-foreground">{checkingUpdate ? "Checking for updates…" : "You're up to date"}</span>
+        )}
+      </div>
       <p className="mt-1 text-sm text-muted-foreground">ScouterBird is ready. Press <kbd className="rounded border border-border px-1.5 py-0.5 text-xs">{s.shortcuts.open}</kbd> anywhere to summon it.</p>
       <button onClick={() => openComposer(true)} className="mt-6 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">Open composer</button>
       <dl className="mt-10 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-4">
