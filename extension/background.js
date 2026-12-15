@@ -26,28 +26,28 @@ async function captureTab(tab,goal){
  return{...response.context,text:String(response.context.text||"").slice(0,MAX_PAGE_TEXT),active:Boolean(tab.active),tabId:tab.id};
 }
 async function forwardToDesktop(payload){
- return new Promise(resolve=>{
-  let settled=false,port;
-  const finish=result=>{if(settled)return;settled=true;try{port?.disconnect();}catch{}resolve(result);};
-  try{
-   port=chrome.runtime.connectNative("app.scouterbird.bridge");
-   port.onMessage.addListener(message=>finish({connected:true,acknowledgement:message}));
-   port.onDisconnect.addListener(()=>finish({connected:false,error:chrome.runtime.lastError?.message||"Native messaging host is not installed or ScouterBird is not ready."}));
-   port.postMessage({type:"browser-context",payload});
-   setTimeout(()=>finish({connected:false,error:"The desktop bridge did not acknowledge the browser context."}),2500);
-  }catch(error){finish({connected:false,error:error instanceof Error?error.message:String(error)});}
- });
+ try{
+  const response=await fetch("http://127.0.0.1:17381/browser-context",{
+   method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)
+  });
+  if(!response.ok)return{connected:false,error:"ScouterBird desktop bridge returned "+response.status};
+  const acknowledgement=await response.json().catch(()=>({ok:true}));
+  return{connected:Boolean(acknowledgement.ok),acknowledgement};
+ }catch(error){
+  return{connected:false,error:"Open the ScouterBird desktop app to connect browser context. "+(error instanceof Error?error.message:String(error))};
+ }
 }
+
 chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
  if(message?.type==="SB_GET_TABS"){syncOpenTabs().then(tabs=>sendResponse({tabs}));return true;}
  if(message?.type==="SB_SCAN_TABS"){
   (async()=>{
    const allTabs=await chrome.tabs.query({}),requested=new Set((message.tabIds||[]).map(Number));
-   const targets=allTabs.filter(tab=>requested.has(tab.id)&&readableTab(tab)),captured=[],skipped=[];
+   const targets=allTabs.filter(tab=>requested.has(tab.id)&&readableTab(tab)).slice(0,40),captured=[],skipped=[];
    for(const tab of targets){try{const result=await captureTab(tab,String(message.goal||""));if(result.skipped)skipped.push(result);else captured.push(result);}catch(error){skipped.push({title:tab.title,url:tab.url,error:error instanceof Error?error.message:String(error)});}}
    const payload={goal:String(message.goal||""),tabs:captured,source:"scouterbird-browser-extension",createdAt:new Date().toISOString()};
    await chrome.storage.local.set({[CONTEXT_KEY]:payload});
-   let bridge={connected:false,error:"No readable tabs were captured."};if(captured.length)bridge=await forwardToDesktop(payload);
+   let bridge={connected:false,error:"No readable tabs were captured."};if(captured.length)bridge=await forwardToDesktop(payload);if(allTabs.filter(tab=>requested.has(tab.id)&&readableTab(tab)).length>40)skipped.push({error:"Only the first 40 readable tabs were included to keep the context manageable."});
    sendResponse({captured,skipped,bridge,payload});
   })().catch(error=>sendResponse({error:error instanceof Error?error.message:String(error)}));return true;
  }
