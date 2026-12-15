@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "tauri": "tauri",
-    "tauri:build": "tauri build"
+    "tauri:build": "tauri build",
+    "build:native-host": "node scripts/build-native-host.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1",
