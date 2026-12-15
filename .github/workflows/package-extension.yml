@@ -1,0 +1,34 @@
+name: Package ScouterBird browser extension
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "extension/**"
+      - ".github/workflows/package-extension.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Validate extension manifest and scripts
+        run: |
+          python -m json.tool extension/manifest.json > /dev/null
+          node --check extension/background.js
+          node --check extension/content.js
+          node --check extension/popup.js
+      - name: Create installable ZIP
+        run: zip -r scouterbird-browser-extension.zip extension
+      - name: Upload extension package
+        uses: actions/upload-artifact@v4
+        with:
+          name: scouterbird-browser-extension
+          path: scouterbird-browser-extension.zip
+          if-no-files-found: error
+          retention-days: 30
