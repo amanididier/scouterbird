@@ -50,6 +50,9 @@ jobs:
       - name: Build web assets
         run: bun run build
 
+      - name: Stage native messaging host resource for desktop tests
+        run: bun run build:native-host
+
       - name: Test durable desktop browser bridge
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
