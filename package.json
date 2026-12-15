@@ -21,6 +21,7 @@
     "cross-spawn": "7.1.2"
   },
   "dependencies": {
+    "@tauri-apps/plugin-autostart": "^2.7.0",
     "@tauri-apps/api": "^2.10.0",
     "@hookform/resolvers": "^5.2.2",
     "@lovable.dev/ai-gateway": "^0.2.1",
