@@ -5,6 +5,8 @@ on:
   push:
     branches: [main, desktop-native-foundation]
     tags: ["v*"]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
