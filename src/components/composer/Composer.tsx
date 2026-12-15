@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUp, ChevronDown, ChevronUp, ClipboardPaste, Copy, FileText, Paperclip, Plus, RotateCcw, Square, TextCursorInput, X } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronUp, ClipboardPaste, Copy, FileText, Globe, Paperclip, Plus, RotateCcw, Square, TextCursorInput, X } from "lucide-react";
 import { toast } from "sonner";
+import { listen } from "@tauri-apps/api/event";
+import { isTauri } from "@tauri-apps/api/core";
 import { LogoMark } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
 import { getState, matchShortcut, openComposer, newConversation, uid, useStore, writeMessages, type Message } from "@/lib/store";
 import { streamDemo } from "@/lib/demo";
 
-type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" };
+type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" | "browser" };
+type BrowserContextPayload = { goal?: string; tabs?: { title?: string; url?: string; text?: string; pageText?: string }[]; createdAt?: string };
 const MAX_FILE = 200_000;
 
 async function* streamLovable(messages: Message[], context: string, signal: AbortSignal) {
@@ -70,6 +73,27 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    void listen<BrowserContextPayload>("scouterbird://browser-context", (event) => {
+      const tabs = event.payload.tabs ?? [];
+      if (!tabs.length) return;
+      const context = tabs.map((tab, index) =>
+        "SOURCE " + (index + 1) + ": " + (tab.title || "Untitled tab") +
+        "\nURL: " + (tab.url || "") + "\n\n" + (tab.text || tab.pageText || "")
+      ).join("\n\n--- NEXT TAB ---\n\n").slice(0, 700000);
+      setCtx((current) => [
+        ...current.filter((item) => item.kind !== "browser"),
+        { id: uid(), label: tabs.length + " browser tab" + (tabs.length === 1 ? "" : "s"), text: context, kind: "browser" },
+      ]);
+      openComposer(true);
+      toast.success(tabs.length + " browser tab" + (tabs.length === 1 ? "" : "s") + " added to your next question");
+    }).then((stop) => { if (cancelled) stop(); else unlisten = stop; });
+    return () => { cancelled = true; unlisten?.(); };
   }, []);
 
   useEffect(() => { if (open) requestAnimationFrame(() => taRef.current?.focus()); }, [open]);
@@ -215,7 +239,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
               <div className="flex flex-wrap gap-1.5 px-3 pt-3">
                 {ctx.map((c) => (
                   <span key={c.id} className="inline-flex max-w-[220px] items-center gap-1.5 rounded-lg border border-accent-line bg-accent px-2 py-1 text-xs text-accent-foreground" title={c.text.slice(0, 400)}>
-                    {c.kind === "file" ? <FileText className="h-3 w-3 shrink-0" /> : <ClipboardPaste className="h-3 w-3 shrink-0" />}
+                    {c.kind === "file" ? <FileText className="h-3 w-3 shrink-0" /> : c.kind === "browser" ? <Globe className="h-3 w-3 shrink-0" /> : <ClipboardPaste className="h-3 w-3 shrink-0" />}
                     <span className="truncate">{c.label}</span>
                     <button aria-label={`Remove ${c.label}`} onClick={() => setCtx((x) => x.filter((y) => y.id !== c.id))}><X className="h-3 w-3" /></button>
                   </span>
