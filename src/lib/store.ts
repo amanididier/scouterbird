@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 
 export type Role = "user" | "assistant";
 export type Message = { id: string; role: Role; content: string; demo?: boolean; error?: boolean; model?: string };
@@ -112,12 +113,14 @@ export function updateSettings(patch: Partial<Settings>) {
 }
 export function openComposer(open = true) {
   setState((s) => ({ ...s, composerOpen: open }));
+  if (isTauri()) void invoke("set_composer_visible", { visible: open }).catch(() => undefined);
 }
 export function newConversation() {
   setState((s) => ({ ...s, activeId: null }));
 }
 export function continueConversation(id: string) {
   setState((s) => ({ ...s, activeId: id, composerOpen: true }));
+  if (isTauri()) void invoke("set_composer_visible", { visible: true }).catch(() => undefined);
 }
 export function renameConversation(id: string, title: string) {
   setState((s) => ({ ...s, conversations: s.conversations.map((c) => (c.id === id ? { ...c, title } : c)) }));
