@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { LogoMark } from "@/components/brand/Logo";
 import { getVersion } from "@tauri-apps/api/app";
+import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
 import { deleteGeminiKey, hasGeminiKey, isTauri, saveGeminiKey, streamAI } from "@/lib/ai";
 import { cn } from "@/lib/utils";
 import {
@@ -259,9 +260,10 @@ function ContextTab() {
   return (
     <div>
       <Toggle k="selectedText" title="Selected-text capture" sub="Lets the + button add text you copied. Always shown before sending." />
-      <Toggle k="appAwareness" title="Active app awareness" sub="Desktop app: tells the AI which app you're in, never its contents." />
-      <Toggle k="screenCapture" title="Screen capture" sub="Desktop app: only when you explicitly ask. Never continuous." />
-      <Toggle k="reviewContext" title="Review context before sending" />
+      <div className="my-4 rounded-xl border border-border p-4">
+        <div className="text-sm font-medium">Browser awareness</div>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">Open tab titles and URLs are synced by the browser companion. Page contents are only read after you explicitly scan tabs. Continuous screen capture and active-app content reading are not enabled in this release.</p>
+      </div>
       <Row title="Conversation history" sub="Delete every conversation stored on this device.">
         <button className="rounded-full border border-destructive px-3 py-1.5 text-xs text-destructive" onClick={() => { clearHistory(); toast.success("History cleared"); }}>Clear history</button>
       </Row>
@@ -269,11 +271,45 @@ function ContextTab() {
   );
 }
 
+function AutostartSetting() {
+  const saved = useStore((s) => s.settings.launchAtStartup);
+  const [enabled, setEnabled] = useState(saved);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    void isAutostartEnabled().then((value) => {
+      setEnabled(value);
+      updateSettings({ launchAtStartup: value });
+    }).catch(() => setEnabled(false));
+  }, []);
+
+  async function change(value: boolean) {
+    if (!isTauri()) {
+      toast.error("Launch at startup is available in the installed desktop app.");
+      return;
+    }
+    setBusy(true);
+    try {
+      if (value) await enableAutostart();
+      else await disableAutostart();
+      setEnabled(value);
+      updateSettings({ launchAtStartup: value });
+      toast.success(value ? "ScouterBird will launch when Windows starts." : "ScouterBird will no longer launch at startup.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update the startup setting.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Row title="Launch at startup" sub="Start ScouterBird automatically when you sign in to Windows."><Switch checked={enabled} disabled={busy || !isTauri()} onCheckedChange={(value) => void change(value)} /></Row>;
+}
+
 function GeneralTab() {
   return (
     <div>
-      <Toggle k="launchAtStartup" title="Launch at startup" sub="Applies in the Windows and macOS desktop app." />
-      <Row title="Onboarding" sub="Show the introduction again."><button className="rounded-full border border-border px-3 py-1.5 text-xs" onClick={() => updateSettings({ onboarded: false })}>Restart</button></Row>
+      <AutostartSetting />
       <Row title="Reset settings"><button className="rounded-full border border-border px-3 py-1.5 text-xs" onClick={() => updateSettings({ ...DEFAULT_SETTINGS, onboarded: true })}>Reset</button></Row>
     </div>
   );
