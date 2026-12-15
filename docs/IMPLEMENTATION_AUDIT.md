@@ -81,3 +81,23 @@ ScouterBird is not complete until it can be installed as a native application on
 ## Verification status
 
 This audit is source-code inspection only. The current environment could not clone the repository for local compilation, so no build or native runtime behavior is claimed as tested.
+
+
+## Browser companion progress — 2026-12-15
+
+The browser companion is now implemented in source on `main`:
+
+- Manifest V3 extension tracks open HTTP/HTTPS tab metadata across tab create, update, activation, replacement, close, and browser startup events.
+- Page content remains on-demand: users can scan the active tab, checked tabs, or up to 40 readable tabs after granting site access.
+- Captured sources include page titles and URLs; the desktop composer receives them as a browser-context chip.
+- A local-only Tauri bridge listens on `127.0.0.1:17381`; the extension is scoped to that loopback endpoint and optional website permissions.
+- The composer forwards a bounded context payload to the existing AI chat route and asks the model to cite source titles/URLs when comparing browser material.
+- The answer panel no longer renders an opaque rectangular card behind the response.
+- A GitHub Actions workflow packages the extension and validates its manifest and JavaScript syntax.
+
+### Remaining verification
+
+- The extension packaging workflow passed, and its ZIP artifact is available from GitHub Actions.
+- The Rust/Tauri bridge has not yet been compiled or exercised in a Windows desktop build. Localhost CORS, window activation, event delivery, and end-to-end AI response still require a real desktop smoke test.
+- The browser extension ZIP is currently an Actions artifact, not a permanent GitHub Release asset.
+- The legacy `native-host/` prototype remains in the repository but is no longer used by the extension's current loopback bridge.
