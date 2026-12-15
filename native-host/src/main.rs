@@ -8,6 +8,10 @@ const SERVICE: &str = "app.scouterbird.desktop";
 const USER: &str = "browser-bridge-token";
 const BRIDGE: &str = "127.0.0.1:17381";
 
+fn allowed_route(path: &str) -> bool {
+    path == "/browser-context" || path == "/browser-tabs"
+}
+
 fn read_message(input: &mut impl Read) -> io::Result<Option<Value>> {
     let mut size = [0u8; 4];
     match input.read_exact(&mut size) {
@@ -38,7 +42,7 @@ fn forward(value: &Value) -> Result<Value, String> {
     let id = value.get("id").and_then(Value::as_str).filter(|v| v.len() <= 100)
         .ok_or_else(|| "Request ID is missing".to_string())?;
     let path = value.get("path").and_then(Value::as_str)
-        .filter(|p| *p == "/browser-context" || *p == "/browser-tabs")
+        .filter(|p| allowed_route(p))
         .ok_or_else(|| "Bridge route is not allowed".to_string())?;
     let payload = value.get("payload").ok_or_else(|| "Request payload is missing".to_string())?;
     if payload.get("tabs").and_then(Value::as_array).is_none() {
@@ -101,5 +105,37 @@ fn main() {
                 break;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{allowed_route, read_message, write_message};
+    use serde_json::json;
+    use std::io::Cursor;
+
+    #[test]
+    fn only_browser_context_routes_are_allowed() {
+        assert!(allowed_route("/browser-context"));
+        assert!(allowed_route("/browser-tabs"));
+        assert!(!allowed_route("/health"));
+        assert!(!allowed_route("/"));
+        assert!(!allowed_route("/browser-context/../health"));
+    }
+
+    #[test]
+    fn native_message_frame_round_trips() {
+        let original = json!({"type":"bridge_request","id":"test-id","path":"/browser-tabs"});
+        let mut frame = Vec::new();
+        write_message(&mut frame, &original).unwrap();
+        let decoded = read_message(&mut Cursor::new(frame)).unwrap().unwrap();
+        assert_eq!(decoded, original);
+    }
+
+    #[test]
+    fn oversized_native_message_is_rejected_before_body_read() {
+        let frame = (4_194_305u32).to_le_bytes();
+        let error = read_message(&mut Cursor::new(frame)).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
     }
 }
