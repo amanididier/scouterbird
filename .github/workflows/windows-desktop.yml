@@ -38,13 +38,6 @@ jobs:
 
       - name: Test authenticated browser native messaging host
         run: cargo test --manifest-path native-host/Cargo.toml
-      - name: Build authenticated browser native messaging host
-        run: cargo build --release --manifest-path native-host/Cargo.toml
-      - name: Stage native host as a desktop bundle resource
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path "src-tauri/resources" | Out-Null
-          Copy-Item "native-host/target/release/scouterbird-native-host.exe" "src-tauri/resources/scouterbird-native-host.exe" -Force
       - name: Install JavaScript dependencies
         run: bun install
 
