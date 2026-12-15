@@ -53,6 +53,9 @@ jobs:
       - name: Stage native messaging host resource for desktop tests
         run: bun run build:native-host
 
+      - name: Generate Tauri platform icons
+        run: bun run tauri icon public/favicon.svg
+
       - name: Test durable desktop browser bridge
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
