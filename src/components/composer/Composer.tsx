@@ -112,11 +112,16 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   async function run(history: Message[]) {
     const currentSettings = getState().settings;
     const desktopGemini = isTauri() && currentSettings.provider !== "demo";
+    const webLovable = !isTauri() && (currentSettings.provider === "gemini" || currentSettings.provider === "openai-compatible");
     const s = desktopGemini
       ? { ...currentSettings, provider: "gemini" as const, model: "gemini-3.8-flash" }
-      : currentSettings;
+      : webLovable
+        ? { ...currentSettings, provider: "lovable" as const, model: "openai/gpt-6-astra" }
+        : currentSettings;
     if (desktopGemini && (currentSettings.provider !== "gemini" || currentSettings.model !== "gemini-3.8-flash")) {
       updateSettings({ provider: "gemini", model: "gemini-3.8-flash" });
+    } else if (webLovable) {
+      updateSettings({ provider: "lovable", model: "openai/gpt-6-astra" });
     }
     const isDemo = s.provider === "demo";
     const orderedContext = [...ctx].sort((a, b) => (a.kind === "browser" ? 0 : a.kind === "tab-list" ? 1 : a.kind === "selection" ? 2 : 3) - (b.kind === "browser" ? 0 : b.kind === "tab-list" ? 1 : b.kind === "selection" ? 2 : 3));
