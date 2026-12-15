@@ -148,15 +148,13 @@ fn main() {
             app.global_shortcut().register("Ctrl+Space".parse::<Shortcut>()?)?;
             let open = MenuItem::with_id(app, "open", "Open composer", true, None::<&str>)?;
             let settings = MenuItem::with_id(app, "settings", "Open settings", true, None::<&str>)?;
-            let pause = MenuItem::with_id(app, "pause", "Pause / resume shortcut", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit ScouterBird", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &settings, &pause, &quit])?;
+            let menu = Menu::with_items(app, &[&open, &settings, &quit])?;
             let mut tray = TrayIconBuilder::new().tooltip("ScouterBird").menu(&menu);
             if let Some(icon) = app.default_window_icon() { tray = tray.icon(icon.clone()); }
             tray.on_menu_event(|app, e| match e.id.as_ref() {
                 "open" => toggle_composer(app),
                 "settings" => if let Some(w) = app.get_webview_window("main") { let _ = w.show(); let _ = w.set_focus(); },
-                "pause" => { let gs = app.global_shortcut(); if gs.is_registered("Ctrl+Space".parse::<Shortcut>().unwrap()) { let _ = gs.unregister_all(); } else { let _ = gs.register("Ctrl+Space".parse::<Shortcut>().unwrap()); } }
                 "quit" => app.exit(0),
                 _ => {}
             }).build(app)?;
