@@ -10,7 +10,7 @@ function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;"
 async function rankPassagesWithLovable(goal, passages) {
   if (!passages.length) return [];
   const endpoint = "https://id-preview--4726f3a5-fdb6-40f4-9301-32b839fc7fe4.lovable.app/api/chat";
-  const prompt = "Rank these exact webpage passages for relevance to the user's reading goal. Return ONLY valid JSON: {\"passages\":[{\"text\":\"exact passage text\",\"relevance\":0,\"reason\":\"short reason\"}]}. Preserve passage text verbatim. Use 80-100 for highly relevant, 66-79 for strongly relevant, 50-65 for possibly useful, below 50 for low relevance. Low relevance does not mean useless. Goal: " + goal + "\\nPassages: " + JSON.stringify(passages.slice(0, 24));
+  const prompt = "Rank these exact webpage passages for relevance to the user's reading goal. Return ONLY valid JSON: {\"passages\":[{\"text\":\"exact passage text\",\"relevance\":0,\"reason\":\"short reason\"}]}. Preserve passage text verbatim. Use 80-100 for highly relevant, 66-79 for strongly relevant, 50-65 for possibly useful, below 50 for low relevance. Low relevance does not mean useless. Goal: " + goal + "\nPassages: " + JSON.stringify(passages.slice(0, 24));
   const response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: prompt }], context: "You are a careful research reading assistant. Score relevance, not truth or quality." }) });
   if (!response.ok) throw new Error("Lovable reading rank failed: " + response.status);
   const raw = (await response.text()).trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
