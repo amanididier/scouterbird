@@ -3,6 +3,7 @@ const CONTEXT_KEY="scouterBirdLatestContext";
 const OUTBOX_KEY="scouterBirdBridgeOutbox";
 const COMMAND_RESULTS_KEY="scouterBirdPendingCommandResults";
 const DESKTOP_SESSION_KEY="scouterBirdDesktopSessionId";
+const CLIENT_ID_KEY="scouterBirdBrowserClientId";
 const MAX_COMMAND_RESULTS=100;
 const MAX_PAGE_TEXT=26000;
 const MAX_OUTBOX=500;
@@ -17,8 +18,19 @@ let flushInProgress=null;
 let commandPollTimer=null;
 let commandPollInFlight=false;
 let commandResultsMutation=Promise.resolve();
-const commandClientId=crypto.randomUUID();
+let commandClientId=null;
 const readableTab=tab=>Boolean(tab?.id&&/^https?:\/\//i.test(tab.url||""));
+async function ensureCommandClientId(){
+  if(commandClientId)return commandClientId;
+  const stored=await chrome.storage.local.get(CLIENT_ID_KEY);
+  commandClientId=stored[CLIENT_ID_KEY];
+  if(typeof commandClientId!=="string"||!commandClientId){
+    commandClientId=crypto.randomUUID();
+    await chrome.storage.local.set({[CLIENT_ID_KEY]:commandClientId});
+  }
+  return commandClientId;
+}
+
 
 function mutateOutbox(mutator){
   const operation=queueMutation.then(async()=>{
@@ -131,6 +143,7 @@ async function pollDesktopCommands(){
   if(commandPollInFlight||!nativePort)return;
   commandPollInFlight=true;
   try{
+    await ensureCommandClientId();
     await flushCommandResults();
     const response=await bridgePost("/browser-command-poll",{clientId:commandClientId},true);
     const desktopSessionId=response?.sessionId;
@@ -195,6 +208,7 @@ async function flushOutbox(){
 }
 
 async function syncOpenTabs(forcePublish=false){
+  await ensureCommandClientId();
   const tabs=await chrome.tabs.query({});
   const snapshot=tabs.filter(readableTab).map(tab=>({id:tab.id,windowId:tab.windowId,title:tab.title||tab.url||"Untitled tab",url:tab.url,favIconUrl:tab.favIconUrl||"",active:Boolean(tab.active),pinned:Boolean(tab.pinned),lastAccessed:tab.lastAccessed||0}));
   const previous=await chrome.storage.local.get(TAB_KEY);
@@ -207,6 +221,7 @@ async function syncOpenTabs(forcePublish=false){
 
 async function recover(){
   try{connectNativeHost();}catch(error){}
+  await ensureCommandClientId();
   await syncOpenTabs(true);
   await flushOutbox();
   await flushCommandResults();
