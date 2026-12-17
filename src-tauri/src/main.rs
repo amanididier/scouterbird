@@ -100,6 +100,7 @@ impl BrowserBridgeState {
         let id = command.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
         let action = command.get("action").cloned().unwrap_or(serde_json::Value::Null);
         let tab_id = command.get("tabId").cloned().unwrap_or(serde_json::Value::Null);
+        let goal = command.get("goal").cloned().unwrap_or(serde_json::Value::Null);
         let attempts = command.get("attempts").and_then(|v| v.as_u64()).unwrap_or(0) + 1;
         if let Some(object) = command.as_object_mut() {
             object.insert("attempts".into(), serde_json::json!(attempts));
@@ -107,7 +108,7 @@ impl BrowserBridgeState {
             object.insert("leaseOwner".into(), serde_json::json!(client_id));
         }
         self.persist(&data)?;
-        Ok(Some(serde_json::json!({"id":id,"action":action,"tabId":tab_id,"attempt":attempts})))
+        Ok(Some(serde_json::json!({"id":id,"action":action,"tabId":tab_id,"goal":goal,"attempt":attempts})))
     }
 
     fn complete(&self, id: &str, result: serde_json::Value) -> Result<bool, String> {
