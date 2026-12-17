@@ -444,12 +444,12 @@ fn request_browser_action(
     client_id: Option<String>,
     goal: Option<String>,
 ) -> Result<serde_json::Value, String> {
-    let allowed = ["get_active_tab", "get_selected_tab", "capture_active_tab", "capture_selected_tab", "highlight_active_tab", "highlight_selected_tab"];
+    let allowed = ["list_tabs", "get_active_tab", "get_selected_tab", "capture_active_tab", "capture_selected_tab", "highlight_active_tab", "highlight_selected_tab"];
     if !allowed.contains(&action.as_str()) { return Err("Unsupported browser action.".into()); }
     let needs_selected = action.ends_with("selected_tab");
     if needs_selected && tab_id.is_none() { return Err("Choose a browser tab first.".into()); }
     if !needs_selected && tab_id.is_some() { return Err("An active-tab request must not include a tab ID.".into()); }
-    let client_id = client_id.filter(|value| !value.is_empty() && value.len() <= 100).ok_or("Wait for Chrome or Edge to synchronize its open tabs, then try again.")?;
+    let client_id = if action == "list_tabs" { client_id.filter(|value| !value.is_empty() && value.len() <= 100) } else { Some(client_id.filter(|value| !value.is_empty() && value.len() <= 100).ok_or("The desktop has not received a browser client ID yet. Check that the extension is running and its native messaging connection is active.")?) };
     let id = uuid::Uuid::new_v4().to_string();
     state.enqueue(serde_json::json!({"id":id,"action":action,"tabId":tab_id,"goal":goal,"targetClientId":client_id,"createdAt":now_millis(),"attempts":0,"leaseUntil":0}))?;
     state.wait_for_result(&id, Duration::from_secs(35))
