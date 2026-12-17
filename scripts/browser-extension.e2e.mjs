@@ -37,15 +37,17 @@ try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
   });
   // Content scripts run in Chrome's isolated world; verify injection through UI behavior below.
-  await page.setContent(`<!doctype html>
-    <html><head><title>Solar energy research</title></head>
-    <body>
+  // Keep the existing example.com document alive: page.setContent() navigates to
+  // about:blank and discards the extension content script we just injected.
+  await page.evaluate(() => {
+    document.title = "Solar energy research";
+    document.body.innerHTML = `
       <main>
         <h1>Solar energy research and renewable power</h1>
         <p>Solar energy is an important renewable source of electricity for homes, schools, hospitals, and communities. Modern solar panels convert sunlight into useful electrical power.</p>
         <p>Energy storage helps solar systems provide reliable electricity when sunlight is unavailable. Researchers compare battery capacity, installation costs, and long-term environmental benefits.</p>
-      </main>
-    </body></html>`);
+      </main>`;
+  });
   await page.keyboard.press("Shift+h");
   await page.waitForSelector("#scout-bird-rail", { timeout: 8000 });
   const firstMarks = await page.locator('mark[data-scout-bird]').count();
