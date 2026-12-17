@@ -205,7 +205,10 @@ function AiTab() {
       </div>
       {desktop && s.provider !== "demo" && (
         <section className="mt-6 rounded-xl border border-border p-4">
-          <div className="text-sm font-medium">{selected.name} API key</div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-sm font-medium">{selected.name} API key</div>
+            {s.provider === "groq" && <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" className="text-xs font-medium text-link underline underline-offset-2">Get a Groq API key</a>}
+          </div>
           <p className="mt-1 text-xs text-muted-foreground">Stored locally in Windows Credential Manager (or your operating-system keychain). ScouterBird sends requests directly to the provider; your key is not sent through a ScouterBird server.</p>
           <input type="password" autoComplete="off" spellCheck={false} value={keyValue} onChange={(event) => setKeyValue(event.target.value)} placeholder={keySaved ? "A key is saved — enter a new key to replace it" : `Paste your ${selected.name} API key`} aria-label={`${selected.name} API key`} className="mt-3 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-hidden focus:border-ring" />
           <div className="mt-3 flex flex-wrap items-center gap-2">
