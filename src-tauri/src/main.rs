@@ -398,6 +398,29 @@ fn delete_gemini_api_key() -> Result<(), String> {
     match entry.delete_credential() { Ok(()) | Err(keyring::Error::NoEntry) => Ok(()), Err(e) => Err(e.to_string()) }
 }
 
+
+fn provider_key_entry(provider_id: &str) -> Result<Entry, String> {
+    let allowed = ["gemini", "grok", "openai", "anthropic", "deepseek", "groq", "mistral", "openrouter", "together", "openai-compatible"];
+    if !allowed.contains(&provider_id) { return Err("Unsupported AI provider.".into()); }
+    Entry::new("app.scouterbird.desktop", &format!("provider-{}-api-key", provider_id)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_provider_api_key(provider_id: String) -> Result<Option<String>, String> {
+    let entry = provider_key_entry(&provider_id)?;
+    match entry.get_password() { Ok(value) => Ok(Some(value)), Err(keyring::Error::NoEntry) => Ok(None), Err(e) => Err(e.to_string()) }
+}
+#[tauri::command]
+fn set_provider_api_key(provider_id: String, api_key: String) -> Result<(), String> {
+    let value = api_key.trim();
+    if value.is_empty() || value.len() > 1024 { return Err("Enter a valid API key.".into()); }
+    provider_key_entry(&provider_id)?.set_password(value).map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn delete_provider_api_key(provider_id: String) -> Result<(), String> {
+    match provider_key_entry(&provider_id)?.delete_credential() { Ok(()) | Err(keyring::Error::NoEntry) => Ok(()), Err(e) => Err(e.to_string()) }
+}
+
 #[tauri::command]
 fn request_browser_action(
     state: tauri::State<'_, BrowserBridgeState>,
@@ -425,7 +448,7 @@ fn configure_global_shortcut(app: tauri::AppHandle, shortcut: String, paused: bo
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_gemini_api_key, set_gemini_api_key, delete_gemini_api_key, configure_global_shortcut, request_browser_action, set_composer_visible])
+        .invoke_handler(tauri::generate_handler![get_gemini_api_key, set_gemini_api_key, delete_gemini_api_key, get_provider_api_key, set_provider_api_key, delete_provider_api_key, configure_global_shortcut, request_browser_action, set_composer_visible])
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, event| if event.state() == ShortcutState::Pressed { toggle_composer(app) }).build())
