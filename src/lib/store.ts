@@ -5,7 +5,7 @@ export type Message = { id: string; role: Role; content: string; demo?: boolean;
 export type Conversation = { id: string; title: string; messages: Message[]; updatedAt: number };
 export type NoteAttachment = { id: string; name: string; type: "image" | "document"; dataUrl?: string; text?: string };
 export type Note = { id: string; title: string; content: string; project: string; attachments: NoteAttachment[]; updatedAt: number; pinned: boolean };
-export type ProviderId = "lovable" | "demo" | "gemini" | "openai-compatible";
+export type ProviderId = "lovable" | "demo" | "gemini" | "grok" | "openai" | "anthropic" | "deepseek" | "groq" | "mistral" | "openrouter" | "together" | "openai-compatible";
 export type ShortcutAction = "open" | "close" | "newConversation" | "focusInput" | "copyLatest";
 
 export type Settings = {
