@@ -90,20 +90,22 @@ function bridgePost(path,payload,allowUnacknowledged=false){
 async function executeDesktopCommand(command){
   const action=String(command?.action||""),selectedId=Number(command?.tabId);
   let tab=null;
-  if(action==="get_active_tab"||action==="capture_active_tab"){
+  if(action==="get_active_tab"||action==="capture_active_tab"||action==="highlight_active_tab"){
     tab=(await chrome.tabs.query({active:true,lastFocusedWindow:true}))[0]||null;
-  }else if(action==="get_selected_tab"||action==="capture_selected_tab"){
+  }else if(action==="get_selected_tab"||action==="capture_selected_tab"||action==="highlight_selected_tab"){
     if(Number.isFinite(selectedId))tab=await chrome.tabs.get(selectedId).catch(()=>null);
   }
   if(!tab||!readableTab(tab))return{error:"The requested browser tab is unavailable or is a restricted browser page."};
   if(action==="get_active_tab"||action==="get_selected_tab"){
     return{tab:{id:tab.id,windowId:tab.windowId,title:tab.title||tab.url||"Untitled tab",url:tab.url,favIconUrl:tab.favIconUrl||"",active:Boolean(tab.active),pinned:Boolean(tab.pinned)}};
   }
-  if(action==="capture_active_tab"||action==="capture_selected_tab"){
-    const context=await captureTab(tab,String(command.goal||"Page requested from ScouterBird desktop"),false);
+  if(action==="capture_active_tab"||action==="capture_selected_tab"||action==="highlight_active_tab"||action==="highlight_selected_tab"){
+    const shouldHighlight=action.startsWith("highlight_");
+    const context=await captureTab(tab,String(command.goal||"Page requested from ScouterBird desktop"),shouldHighlight);
     if(context.skipped)return{error:context.permissionRequired?"Site permission is required before ScouterBird can read this page.":"This page cannot be captured.",permissionRequired:context.permissionRequired||null,tab:{id:tab.id,title:tab.title,url:tab.url}};
+    if(shouldHighlight&&!context.passages?.length)return{error:"ScouterBird could not find matching passages on this page. Try a more specific request.",tab:{id:tab.id,title:tab.title,url:tab.url},highlighted:0};
     await chrome.storage.local.set({[CONTEXT_KEY]:{goal:String(command.goal||""),tabs:[context],source:"desktop-request",createdAt:new Date().toISOString()}});
-    return{context};
+    return shouldHighlight?{highlighted:context.passages.length,title:context.title,url:context.url}:{context};
   }
   return{error:"Unsupported browser command."};
 }
