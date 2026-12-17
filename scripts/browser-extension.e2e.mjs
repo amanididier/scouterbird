@@ -29,6 +29,13 @@ try {
   });
   const page = await context.newPage();
   await page.goto("https://example.com", { waitUntil: "domcontentloaded" });
+  // Explicitly inject through the extension service worker. This avoids a race where
+  // Chromium has not attached the manifest content script before the first test action.
+  const serviceWorker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
+  await serviceWorker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
+  });
   // Content scripts run in Chrome's isolated world; verify injection through UI behavior below.
   await page.setContent(`<!doctype html>
     <html><head><title>Solar energy research</title></head>
