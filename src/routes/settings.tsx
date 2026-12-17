@@ -346,7 +346,7 @@ function TestingTab() {
 
 function UpdateCheck() {
   const [current, setCurrent] = useState("0.2.0");
-  const [latest, setLatest] = useState<{ tag_name: string; html_url: string; name?: string } | null>(null);
+  const [latest, setLatest] = useState<{ tag_name: string; html_url: string; name?: string; assets?: { name: string; browser_download_url: string }[] } | null>(null);
   const [status, setStatus] = useState("Checking for updates…");
 
   async function check() {
@@ -363,7 +363,7 @@ function UpdateCheck() {
         return;
       }
       if (!response.ok) throw new Error("GitHub release check failed.");
-      const release = await response.json() as { tag_name: string; html_url: string; name?: string };
+      const release = await response.json() as { tag_name: string; html_url: string; name?: string; assets?: { name: string; browser_download_url: string }[] };
       setLatest(release);
       const numbers = (value: string) => value.replace(/^v/, "").split(".").map((part) => Number.parseInt(part, 10) || 0);
       const a = numbers(release.tag_name);
@@ -395,7 +395,7 @@ function UpdateCheck() {
       </div>
       {latest && <div className="mt-3 flex items-center justify-between gap-3 rounded-lg bg-secondary/60 px-3 py-2">
         <span className="text-xs font-medium">{latest.name || latest.tag_name}</span>
-        <a href={latest.html_url} target="_blank" rel="noreferrer" className="text-xs font-medium text-link underline underline-offset-2">View release</a>
+        <span className="flex items-center gap-3"><a href={latest.assets?.find((asset) => asset.name.toLowerCase().endsWith(".exe"))?.browser_download_url || latest.html_url} target="_blank" rel="noreferrer" className="text-xs font-medium text-link underline underline-offset-2">{latest.assets?.some((asset) => asset.name.toLowerCase().endsWith(".exe")) ? "Download installer" : "View release"}</a><a href={latest.html_url} target="_blank" rel="noreferrer" className="text-xs text-muted-foreground underline underline-offset-2">Release notes</a></span>
       </div>}
     </div>
   );
@@ -406,7 +406,7 @@ function AboutTab() {
     <div className="flex flex-col items-start">
       <LogoMark className="h-14 w-14 text-foreground" />
       <h2 className="mt-4 text-lg font-semibold">ScouterBird</h2>
-      <p className="text-xs text-muted-foreground">Version 0.2.0 · Windows desktop</p>
+      <p className="text-xs text-muted-foreground">Version 0.2.1 · Windows desktop</p>
       <p className="mt-4 max-w-md text-sm text-muted-foreground">A universal AI companion that comes to you, across every app on your desktop. Conversations and settings stay on this device.</p>
       <UpdateCheck />
     </div>
