@@ -10,7 +10,7 @@ import { LogoMark } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
 import { getState, matchShortcut, openComposer, newConversation, uid, updateSettings, useStore, writeMessages, type Message } from "@/lib/store";
 import { streamDemo } from "@/lib/demo";
-import { streamAI } from "@/lib/ai";
+import { selectHighlightPassages, streamAI } from "@/lib/ai";
 
 type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" | "browser" | "tab-list" | "browser-tab" };
 type BrowserContextPayload = { goal?: string; tabs?: { title?: string; url?: string; text?: string; pageText?: string }[]; createdAt?: string };
@@ -193,7 +193,17 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
       if (!content.trim()) throw new Error("The model returned an empty response. Try rephrasing.");
       if (wantsCurrentTabHighlights) {
         try {
-          const applied = await invoke<{highlighted?: number; error?: string}>("request_browser_action", { action: "highlight_active_tab", clientId: browserClientId, goal: last + "\n" + content });
+          let highlightGoal = last + "\n" + content;
+          if (liveBrowserContext) {
+            try {
+              const passages = await selectHighlightPassages({ provider: s.provider, model: s.model, customEndpoint: s.customEndpoint, request: last, pageContext: liveBrowserContext, signal: ac.signal });
+              if (passages.length) highlightGoal = "SCOUTERBIRD_HIGHLIGHT_V1\\n" + JSON.stringify({ request: last, passages });
+              else toast.message("The AI found no exact passages; trying page relevance matching.");
+            } catch {
+              toast.message("AI passage selection was unavailable; using page relevance matching.");
+            }
+          }
+          const applied = await invoke<{highlighted?: number; error?: string}>("request_browser_action", { action: "highlight_active_tab", clientId: browserClientId, goal: highlightGoal });
           if (applied.error) toast.error(applied.error);
           else if (applied.highlighted) toast.success("Highlighted " + applied.highlighted + " important passages in your active tab.");
           else toast.message("The page was read, but no matching passages could be highlighted.");
