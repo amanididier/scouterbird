@@ -29,7 +29,7 @@
         "height": 560,
         "minWidth": 552,
         "decorations": false,
-        "transparent": true,
+        "transparent": false,
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "visible": false,
