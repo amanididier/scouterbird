@@ -6,7 +6,7 @@ type ProviderConfig = { endpoint: string; model: string; kind?: "anthropic" | "g
 
 const PROVIDERS: Partial<Record<ProviderId, ProviderConfig>> = {
   gemini: { endpoint: "https://generativelanguage.googleapis.com/v1beta/models", model: "gemini-3.8-flash", kind: "gemini" },
-  grok: { endpoint: "https://api.x.ai/v1/chat/completions", model: "grok-3-mini" },
+  grok: { endpoint: "https://api.x.ai/v1/chat/completions", model: "grok-4.7" },
   openai: { endpoint: "https://api.openai.com/v1/chat/completions", model: "gpt-4.1-mini" },
   anthropic: { endpoint: "https://api.anthropic.com/v1/messages", model: "claude-3-5-haiku-latest", kind: "anthropic" },
   deepseek: { endpoint: "https://api.deepseek.com/chat/completions", model: "deepseek-chat" },
