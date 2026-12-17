@@ -192,16 +192,17 @@
 }
 
 
-/* Native composer window: let the Tauri transparent surface show through. */
+/* The native composer is an opaque surface: never reveal the app or page behind it. */
 html:has([data-composer-overlay="true"]),
 body:has([data-composer-overlay="true"]) {
   min-height: 100%;
-  background: transparent !important;
+  background: var(--color-background) !important;
 }
 body:has([data-composer-overlay="true"]) {
   margin: 0;
   overflow: hidden;
 }
 [data-composer-overlay="true"] {
-  background: transparent;
+  min-height: 100vh;
+  background: var(--color-background);
 }
