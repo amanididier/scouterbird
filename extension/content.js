@@ -70,15 +70,31 @@
 
   function highlight(goal) {
     clearMarks(); ensureStyle();
-    const target = clean(goal) || defaultGoal();
+    let structured = null;
+    const prefix = "SCOUTERBIRD_HIGHLIGHT_V1\\n";
+    if (String(goal || "").startsWith(prefix)) { try { structured = JSON.parse(String(goal).slice(prefix.length)); } catch { structured = null; } }
+    const target = clean(structured?.request || goal) || defaultGoal();
     const candidates = [...document.querySelectorAll("p,li,blockquote,h1,h2,h3,h4,td,figcaption")]
       .filter(element => {
         const rect = element.getBoundingClientRect(), text = clean(element.innerText);
         return text.length > 55 && text.length < 1800 && rect.width > 0 && rect.height > 0 &&
           !element.closest("nav,footer,header,aside,[role=navigation],script,style,[contenteditable=true]");
       });
-    const items = candidates.map(element => ({element,text:clean(element.innerText),score:relevance(element.innerText,target)}))
-      .filter(item => item.score > 0).sort((a,b) => b.score-a.score).slice(0,35);
+    let items;
+    if (Array.isArray(structured?.passages) && structured.passages.length) {
+      const normalized = value => clean(value).toLocaleLowerCase();
+      const selected = structured.passages.map(clean).filter(Boolean);
+      items = candidates.map(element => {
+        const text = clean(element.innerText), lower = normalized(text);
+        const matched = selected.find(quote => lower.includes(normalized(quote)) || normalized(quote).includes(lower));
+        return matched ? {element,text,score:100,quote:matched} : null;
+      }).filter(Boolean).slice(0,35);
+      if (!items.length) items = candidates.map(element => ({element,text:clean(element.innerText),score:relevance(element.innerText,target)}))
+        .filter(item => item.score > 0).sort((a,b) => b.score-a.score).slice(0,35);
+    } else {
+      items = candidates.map(element => ({element,text:clean(element.innerText),score:relevance(element.innerText,target)}))
+        .filter(item => item.score > 0).sort((a,b) => b.score-a.score).slice(0,35);
+    }
     items.forEach(item => {
       item.color = item.score >= 80 ? "green" : item.score >= 66 ? "blue" : item.score >= 50 ? "yellow" : "red";
       const walker = document.createTreeWalker(item.element, NodeFilter.SHOW_TEXT, {
