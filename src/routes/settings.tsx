@@ -98,7 +98,7 @@ function AiTab() {
   const [keyValue, setKeyValue] = useState("");
   const [keySaved, setKeySaved] = useState(false);
   const [keyBusy, setKeyBusy] = useState(false);
-  const selected = PROVIDERS.find((provider) => provider.id === s.provider) ?? PROVIDERS[0];
+  const selected = PROVIDERS.find((provider) => provider.id === s.provider) ?? PROVIDERS[0]!;
 
   useEffect(() => {
     if (!desktop) {
