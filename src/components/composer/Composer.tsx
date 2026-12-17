@@ -151,7 +151,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
       try {
         const captured = await invoke<{context?: {title?: string; url?: string; text?: string}; error?: string; permissionRequired?: string}>("request_browser_action", { action: "capture_active_tab", clientId: browserClientId, goal: last });
         if (captured.error || !captured.context) { toast.error(captured.permissionRequired ? "Allow ScouterBird to access this website in your browser extension settings, then try again." : captured.error || "ScouterBird could not read the active browser tab."); return; }
-        liveBrowserContext = "[CURRENT BROWSER TAB]\n" + (captured.context.title || "Untitled page") + "\nURL: " + (captured.context.url || "") + "\n" + (captured.context.text || "");
+        liveBrowserContext = "[CURRENT BROWSER TAB — captured by the ScouterBird browser extension]\nThe desktop app has successfully received this page from the connected browser extension. Use the page text below to answer the user's request.\nTitle: " + (captured.context.title || "Untitled page") + "\nURL: " + (captured.context.url || "") + "\nPAGE CONTENT:\n" + (captured.context.text || "");
       } catch (error) { toast.error(error instanceof Error ? error.message : "Could not read the active browser tab."); return; }
     }
     const orderedContext = [...ctx].sort((a, b) => (a.kind === "browser" ? 0 : a.kind === "tab-list" ? 1 : a.kind === "selection" ? 2 : 3) - (b.kind === "browser" ? 0 : b.kind === "tab-list" ? 1 : b.kind === "selection" ? 2 : 3));
