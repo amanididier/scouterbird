@@ -132,21 +132,50 @@ async function* streamOpenAICompatible(input: ChatInput, config: ProviderConfig,
   const messages = [{ role: "system", content: SYSTEM }, ...input.messages.map((m) => ({
     role: m.role, content: m.content + (m.role === "user" && input.context && m === input.messages.filter(x => x.role === "user").at(-1) ? "\n\n<browser_context>\n" + input.context + "\n</browser_context>" : ""),
   }))];
-  const response = await fetch(endpoint, {
-    method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, signal: input.signal,
-    body: JSON.stringify({ model: input.model || config.model, messages, stream: true }),
+  const headers = { "content-type": "application/json", authorization: `Bearer ${key}` };
+  const body = { model: input.model || config.model, messages, stream: true };
+  let received = "";
+  const streamingResponse = await fetch(endpoint, {
+    method: "POST", headers, signal: input.signal, body: JSON.stringify(body),
   });
-  yield* readSse(response, (json) => {
+  for await (const chunk of readSse(streamingResponse, (json) => {
     const delta = json.choices?.[0]?.delta;
     if (typeof delta?.content === "string") return delta.content || null;
     if (Array.isArray(delta?.content)) {
       const text = delta.content.map((part: { text?: string }) => part.text || "").join("");
       return text || null;
     }
-    // Some compatible providers send a final assistant message instead of text deltas.
     const message = json.choices?.[0]?.message;
     return typeof message?.content === "string" ? message.content || null : null;
-  });
+  })) {
+    received += chunk;
+    yield chunk;
+  }
+
+  // If a provider closes a successful SSE stream without text, retry once as a
+  // regular completion so transient streaming/proxy incompatibilities don't
+  // surface to the user as a misleading "empty response".
+  if (!received.trim() && !input.signal.aborted) {
+    const fallbackResponse = await fetch(endpoint, {
+      method: "POST", headers, signal: input.signal,
+      body: JSON.stringify({ ...body, stream: false }),
+    });
+    if (!fallbackResponse.ok) {
+      const detail = await fallbackResponse.text().catch(() => "");
+      let message = detail || `AI provider request failed (${fallbackResponse.status}).`;
+      try { const parsed = JSON.parse(detail); message = parsed.error?.message || parsed.message || message; } catch { /* retain provider text */ }
+      throw new Error(message);
+    }
+    const result = await fallbackResponse.json() as { choices?: { message?: { content?: string | Array<{ text?: string }> } }[]; error?: { message?: string } };
+    if (result.error?.message) throw new Error(result.error.message);
+    const content = result.choices?.[0]?.message?.content;
+    const text = typeof content === "string" ? content : Array.isArray(content) ? content.map((part) => part.text || "").join("") : "";
+    if (text.trim()) {
+      yield text;
+      return;
+    }
+    throw new Error("The provider completed the request but returned no text. Try another available model in Settings → AI provider.");
+  }
 }
 
 async function* streamLovable(input: ChatInput): AsyncGenerator<string> {
