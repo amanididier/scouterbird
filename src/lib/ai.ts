@@ -10,7 +10,7 @@ const PROVIDERS: Partial<Record<ProviderId, ProviderConfig>> = {
   openai: { endpoint: "https://api.openai.com/v1/chat/completions", model: "gpt-4.1-mini" },
   anthropic: { endpoint: "https://api.anthropic.com/v1/messages", model: "claude-3-5-haiku-latest", kind: "anthropic" },
   deepseek: { endpoint: "https://api.deepseek.com/chat/completions", model: "deepseek-chat" },
-  groq: { endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile" },
+  groq: { endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "openai/gpt-oss-120b" },
   mistral: { endpoint: "https://api.mistral.ai/v1/chat/completions", model: "mistral-small-latest" },
   openrouter: { endpoint: "https://openrouter.ai/api/v1/chat/completions", model: "openrouter/auto" },
   together: { endpoint: "https://api.together.xyz/v1/chat/completions", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo" },
@@ -24,6 +24,26 @@ async function getKey(provider: ProviderId): Promise<string> {
   const key = await invoke<string | null>("get_provider_api_key", { providerId: provider });
   if (!key) throw new Error(`Add your ${provider} API key in Settings → AI provider first.`);
   return key;
+}
+
+export type ProviderModel = { id: string; active?: boolean; context_window?: number };
+
+export async function fetchGroqModels(): Promise<ProviderModel[]> {
+  const key = await getKey("groq");
+  const response = await fetch("https://api.groq.com/openai/v1/models", {
+    headers: { authorization: `Bearer ${key}` },
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    let message = detail || `Groq model discovery failed (${response.status}).`;
+    try { const parsed = JSON.parse(detail); message = parsed.error?.message || parsed.message || message; } catch { /* retain provider text */ }
+    if (response.status === 401 || response.status === 403) throw new Error("The Groq API key was rejected. Check the key in Settings → AI provider.");
+    throw new Error(message);
+  }
+  const payload = await response.json() as { data?: ProviderModel[] };
+  return (payload.data || [])
+    .filter((model) => model.id && model.active !== false && !/(whisper|transcribe|tts|speech|guard|embed)/i.test(model.id))
+    .sort((a, b) => a.id.localeCompare(b.id));
 }
 
 async function* readSse(response: Response, extract: (data: any) => string | null): AsyncGenerator<string> {
