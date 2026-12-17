@@ -48,11 +48,12 @@ jobs:
           assert "side_panel" not in m, "The extension must not register a side panel"
           print("MV3 manifest, service worker, no-popup/no-side-panel UI, scripts, and exact brand icon sizes validated.")
           PY
-      - name: Package install-ready extension
-        run: cd extension && zip -r ../scouterbird-browser-extension.zip .
+      # Upload the extension directory itself. GitHub Actions already packages
+      # artifacts as ZIP files; creating another ZIP here causes a nested archive
+      # with no manifest.json at the extracted root, which Chrome cannot load.
       - uses: actions/upload-artifact@v4
         with:
           name: scouterbird-browser-extension
-          path: scouterbird-browser-extension.zip
+          path: extension/
           if-no-files-found: error
           retention-days: 30
