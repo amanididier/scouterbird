@@ -6,6 +6,7 @@ use std::{collections::{HashMap, VecDeque}, io::Read, sync::{Condvar, Mutex}, th
 use tauri::Emitter;
 use tiny_http::{Header, Method, Response, Server, StatusCode};
 use keyring::Entry;
+use sha2::Digest;
 
 const BRIDGE_SERVICE: &str = "app.scouterbird.desktop";
 const BRIDGE_USER: &str = "browser-bridge-token";
