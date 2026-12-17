@@ -607,9 +607,10 @@ mod browser_bridge_tests {
     fn pending_commands_survive_restart_and_expired_leases_are_retried() {
         let path = temp_path("lease");
         let first = BrowserBridgeState::new(path.clone()).unwrap();
-        first.enqueue(json!({"id":"cmd-1","action":"get_active_tab","tabId":null,"attempts":0,"leaseUntil":0})).unwrap();
+        first.enqueue(json!({"id":"cmd-1","action":"highlight_active_tab","tabId":null,"goal":"highlight renewable energy storage","attempts":0,"leaseUntil":0})).unwrap();
         let delivered = first.lease_next("worker-a", 100).unwrap().unwrap();
         assert_eq!(delivered["id"], "cmd-1");
+        assert_eq!(delivered["goal"], "highlight renewable energy storage");
         drop(first);
 
         let restarted = BrowserBridgeState::new(path.clone()).unwrap();
