@@ -408,7 +408,15 @@ fn provider_key_entry(provider_id: &str) -> Result<Entry, String> {
 #[tauri::command]
 fn get_provider_api_key(provider_id: String) -> Result<Option<String>, String> {
     let entry = provider_key_entry(&provider_id)?;
-    match entry.get_password() { Ok(value) => Ok(Some(value)), Err(keyring::Error::NoEntry) => Ok(None), Err(e) => Err(e.to_string()) }
+    match entry.get_password() {
+        Ok(value) => Ok(Some(value)),
+        Err(keyring::Error::NoEntry) if provider_id == "gemini" => {
+            let legacy = Entry::new("app.scouterbird.desktop", "gemini-api-key").map_err(|e| e.to_string())?;
+            match legacy.get_password() { Ok(value) => Ok(Some(value)), Err(keyring::Error::NoEntry) => Ok(None), Err(e) => Err(e.to_string()) }
+        }
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
 }
 #[tauri::command]
 fn set_provider_api_key(provider_id: String, api_key: String) -> Result<(), String> {
@@ -418,7 +426,12 @@ fn set_provider_api_key(provider_id: String, api_key: String) -> Result<(), Stri
 }
 #[tauri::command]
 fn delete_provider_api_key(provider_id: String) -> Result<(), String> {
-    match provider_key_entry(&provider_id)?.delete_credential() { Ok(()) | Err(keyring::Error::NoEntry) => Ok(()), Err(e) => Err(e.to_string()) }
+    match provider_key_entry(&provider_id)?.delete_credential() { Ok(()) | Err(keyring::Error::NoEntry) => {}, Err(e) => return Err(e.to_string()) }
+    if provider_id == "gemini" {
+        let legacy = Entry::new("app.scouterbird.desktop", "gemini-api-key").map_err(|e| e.to_string())?;
+        match legacy.delete_credential() { Ok(()) | Err(keyring::Error::NoEntry) => {}, Err(e) => return Err(e.to_string()) }
+    }
+    Ok(())
 }
 
 #[tauri::command]
