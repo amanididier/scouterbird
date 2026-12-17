@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -7,7 +7,7 @@ import { LogoMark } from "@/components/brand/Logo";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
-import { deleteProviderKey, hasProviderKey, isTauri, saveProviderKey, streamAI } from "@/lib/ai";
+import { deleteProviderKey, fetchGroqModels, hasProviderKey, isTauri, saveProviderKey, streamAI } from "@/lib/ai";
 import { cn } from "@/lib/utils";
 import {
   clearHistory, DEFAULT_SETTINGS, eventToCombo, findConflicts, openComposer, setState, uid, updateSettings, useStore,
@@ -83,7 +83,7 @@ const PROVIDERS: { id: ProviderId; name: string; model: string; description: str
   { id: "openai", name: "OpenAI", model: "gpt-4.1-mini", description: "GPT models" },
   { id: "anthropic", name: "Anthropic Claude", model: "claude-3-5-haiku-latest", description: "Claude models" },
   { id: "deepseek", name: "DeepSeek", model: "deepseek-chat", description: "DeepSeek chat models" },
-  { id: "groq", name: "Groq", model: "llama-3.3-70b-versatile", description: "Fast hosted open models" },
+  { id: "groq", name: "Groq", model: "openai/gpt-oss-120b", description: "Fast hosted open models" },
   { id: "mistral", name: "Mistral", model: "mistral-small-latest", description: "Mistral models" },
   { id: "openrouter", name: "OpenRouter", model: "openrouter/auto", description: "Many models through one key" },
   { id: "together", name: "Together AI", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo", description: "Open models hosted by Together" },
@@ -98,7 +98,24 @@ function AiTab() {
   const [keyValue, setKeyValue] = useState("");
   const [keySaved, setKeySaved] = useState(false);
   const [keyBusy, setKeyBusy] = useState(false);
+  const [groqModels, setGroqModels] = useState<string[]>([]);
+  const [modelsBusy, setModelsBusy] = useState(false);
   const selected = PROVIDERS.find((provider) => provider.id === s.provider) ?? PROVIDERS[0]!;
+
+  const refreshGroqModels = useCallback(async () => {
+    setModelsBusy(true);
+    try {
+      const models = await fetchGroqModels();
+      const ids = models.map((model) => model.id);
+      setGroqModels(ids);
+      if (ids.length && !ids.includes(s.model)) {
+        updateSettings({ model: ids.includes("openai/gpt-oss-120b") ? "openai/gpt-oss-120b" : ids[0]! });
+      }
+      toast.success(`Loaded ${ids.length} available Groq chat models.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load Groq models.");
+    } finally { setModelsBusy(false); }
+  }, [s.model]);
 
   useEffect(() => {
     if (!desktop) {
@@ -106,12 +123,19 @@ function AiTab() {
       return;
     }
     if (s.provider === "lovable" || s.provider === "demo") return;
+    setKeySaved(false);
     void hasProviderKey(s.provider).then(setKeySaved).catch(() => setKeySaved(false));
     setKeyValue("");
     setStatus("idle");
   }, [desktop, s.provider]);
 
+  useEffect(() => {
+    if (desktop && s.provider === "groq" && keySaved) void refreshGroqModels();
+  }, [desktop, s.provider, keySaved, refreshGroqModels]);
+
   function chooseProvider(provider: typeof PROVIDERS[number]) {
+    setKeySaved(false);
+    setGroqModels([]);
     updateSettings({ provider: provider.id, model: provider.model });
     setStatus("idle");
   }
@@ -202,6 +226,17 @@ function AiTab() {
         <Row title="Model ID" sub="Use any model ID supported by your selected provider.">
           <input value={s.model} onChange={(event) => updateSettings({ model: event.target.value })} aria-label="Model ID" className="w-56 max-w-[52vw] rounded-lg border border-border bg-background px-2.5 py-1.5 text-right text-xs outline-hidden focus:border-ring" />
         </Row>
+        {s.provider === "groq" && keySaved && (
+          <Row title="Available Groq models" sub={groqModels.length ? `${groqModels.length} active chat models found from your Groq account.` : "Load the models currently available to your API key."}>
+            <div className="flex items-center gap-2">
+              <select aria-label="Available Groq models" value={groqModels.includes(s.model) ? s.model : ""} onChange={(event) => event.target.value && updateSettings({ model: event.target.value })} className="max-w-52 rounded-lg border border-border bg-background px-2 py-1.5 text-xs">
+                <option value="">Choose available model…</option>
+                {groqModels.map((model) => <option key={model} value={model}>{model}</option>)}
+              </select>
+              <button onClick={() => void refreshGroqModels()} disabled={modelsBusy} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary disabled:opacity-50">{modelsBusy ? "Loading…" : "Refresh"}</button>
+            </div>
+          </Row>
+        )}
         <Toggle k="streaming" title="Stream responses" sub="Show answers as they arrive." />
         <Row title="Connection" sub={{ idle: "Not tested yet", testing: "Testing…", ok: "Connected", fail: "Connection failed — see the error message" }[status]}>
           <button onClick={() => void test()} disabled={status === "testing"} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary disabled:opacity-50">Test connection</button>
