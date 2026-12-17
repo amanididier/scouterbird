@@ -56,22 +56,46 @@ async function* readSse(response: Response, extract: (data: any) => string | nul
     if (response.status === 503 || response.status === 502) throw new Error("The AI provider is temporarily unavailable. Try again or switch providers.");
     throw new Error(message);
   }
+
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+
+  const parseEvent = (event: string): string | null => {
+    const data = event
+      .split("\n")
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\n");
+    if (!data || data === "[DONE]") return null;
+    try {
+      const parsed = JSON.parse(data);
+      if (parsed.error?.message) throw new Error(parsed.error.message);
+      return extract(parsed);
+    } catch (error) {
+      if (error instanceof Error && !(error instanceof SyntaxError)) throw error;
+      return null;
+    }
+  };
+
   while (true) {
     const { done, value } = await reader.read();
     buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+    // SSE permits CRLF or LF line endings. Normalize before splitting events.
+    buffer = buffer.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
     const events = buffer.split("\n\n");
     buffer = events.pop() || "";
     for (const event of events) {
-      const line = event.split("\n").find((item) => item.startsWith("data:"));
-      if (!line) continue;
-      const raw = line.slice(5).trim();
-      if (!raw || raw === "[DONE]") continue;
-      try { const chunk = extract(JSON.parse(raw)); if (chunk) yield chunk; } catch { /* ignore non-JSON SSE frames */ }
+      const chunk = parseEvent(event);
+      if (chunk) yield chunk;
     }
-    if (done) break;
+    if (done) {
+      if (buffer.trim()) {
+        const chunk = parseEvent(buffer);
+        if (chunk) yield chunk;
+      }
+      break;
+    }
   }
 }
 
@@ -112,7 +136,17 @@ async function* streamOpenAICompatible(input: ChatInput, config: ProviderConfig,
     method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, signal: input.signal,
     body: JSON.stringify({ model: input.model || config.model, messages, stream: true }),
   });
-  yield* readSse(response, (json) => json.choices?.[0]?.delta?.content || null);
+  yield* readSse(response, (json) => {
+    const delta = json.choices?.[0]?.delta;
+    if (typeof delta?.content === "string") return delta.content || null;
+    if (Array.isArray(delta?.content)) {
+      const text = delta.content.map((part: { text?: string }) => part.text || "").join("");
+      return text || null;
+    }
+    // Some compatible providers send a final assistant message instead of text deltas.
+    const message = json.choices?.[0]?.message;
+    return typeof message?.content === "string" ? message.content || null : null;
+  });
 }
 
 async function* streamLovable(input: ChatInput): AsyncGenerator<string> {
