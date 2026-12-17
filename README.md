@@ -4,15 +4,19 @@ ScouterBird is a local-first desktop AI companion with a native universal compos
 
 ## Windows desktop
 
-The Windows desktop app is built with Tauri 2. The composer uses **Google Gemini 3.8 Flash** by default and sends requests directly from the desktop app to Google's Gemini API. Your Gemini API key is stored in Windows Credential Manager; it is not written to the notes/conversation store or sent through a ScouterBird server.
+The Windows desktop app is built with Tauri 2. The composer supports bring-your-own-key (BYOK) AI providers, including Google Gemini, Grok (xAI), OpenAI, Anthropic Claude, DeepSeek, Groq, Mistral, OpenRouter, Together AI, and custom OpenAI-compatible endpoints.
 
 1. Download the latest Windows installer from [GitHub Releases](https://github.com/amanididier/scouterbird/releases).
 2. Open ScouterBird and go to **Settings → AI provider**.
-3. Paste your Gemini API key and choose **Save key securely**.
-4. Keep **Google Gemini** selected. The model is fixed to `gemini-3.8-flash`.
+3. Choose a provider, enter its API key, and select **Save key securely**.
+4. Set the model ID if you want to use a different model offered by that provider.
 5. Use **Test connection** before sending your first prompt.
 
-Demo mode remains available for interface testing and is always labelled as simulated.
+Provider keys are stored separately in Windows Credential Manager (or the native operating-system keychain). Requests go directly from the desktop app to the selected provider; ScouterBird does not proxy or store those keys on its servers. The existing Gemini key is retained and recognized automatically.
+
+Use **Ctrl + Space** to open the compact composer. The answer card appears only after you send a prompt and animates upward from the composer, with a 10 px gap. Demo mode remains available for interface testing and is always labelled as simulated.
+
+The Settings → About page checks GitHub Releases for a newer version and provides the Windows installer download when one is available. Run the downloaded installer to update the app.
 
 ## Browser companion
 
