@@ -143,6 +143,15 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
       updateSettings({ provider: "lovable", model: "openai/gpt-6-astra" });
     }
     const isDemo = s.provider === "demo";
+    const last = history.at(-1)?.content ?? "";
+    const wantsCurrentTabHighlights = isTauri() && /\\b(highlight|highlights|highlighting|mark|colour|color)\\b/i.test(last) && /\\b(current|active|this|open)\\s+(tab|page|website)\\b/i.test(last);
+    let liveBrowserContext = "";
+    if (wantsCurrentTabHighlights) {
+      if (!browserClientId) throw new Error("ScouterBird is not connected to Chrome or Edge yet. Open your browser with the ScouterBird extension enabled, then try again.");
+      const captured = await invoke<{context?: {title?: string; url?: string; text?: string}; error?: string; permissionRequired?: string}>("request_browser_action", { action: "capture_active_tab", clientId: browserClientId, goal: last });
+      if (captured.error || !captured.context) throw new Error(captured.permissionRequired ? "Allow ScouterBird to access this website in your browser extension settings, then try again." : captured.error || "ScouterBird could not read the active browser tab.");
+      liveBrowserContext = "[CURRENT BROWSER TAB]\\n" + (captured.context.title || "Untitled page") + "\\nURL: " + (captured.context.url || "") + "\\n" + (captured.context.text || "");
+    }
     const orderedContext = [...ctx].sort((a, b) => (a.kind === "browser" ? 0 : a.kind === "tab-list" ? 1 : a.kind === "selection" ? 2 : 3) - (b.kind === "browser" ? 0 : b.kind === "tab-list" ? 1 : b.kind === "selection" ? 2 : 3));
     let contextRemaining = 56000;
     const context = orderedContext.map((item) => {
@@ -162,8 +171,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     setCollapsed(false);
     let content = "";
     try {
-      const last = history.at(-1)?.content ?? "";
-      const gen = isDemo ? streamDemo(last, ac.signal) : streamAI({ messages: history, context, provider: s.provider, model: s.model, customEndpoint: s.customEndpoint, signal: ac.signal });
+      const gen = isDemo ? streamDemo(last, ac.signal) : streamAI({ messages: history, context: completeContext, provider: s.provider, model: s.model, customEndpoint: s.customEndpoint, signal: ac.signal });
       for await (const chunk of gen) {
         content += chunk;
         if (s.streaming) setLive({ ...draft, content });
@@ -171,6 +179,16 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
       const err = /\[\[SB_ERROR:(.*)\]\]$/.exec(content);
       if (err) throw new Error(err[1]);
       if (!content.trim()) throw new Error("The model returned an empty response. Try rephrasing.");
+      if (wantsCurrentTabHighlights) {
+        try {
+          const applied = await invoke<{highlighted?: number; error?: string}>("request_browser_action", { action: "highlight_active_tab", clientId: browserClientId, goal: content + "\\n" + last });
+          if (applied.error) toast.error(applied.error);
+          else if (applied.highlighted) toast.success("Highlighted " + applied.highlighted + " important passages in your active tab.");
+          else toast.message("The page was read, but no matching passages could be highlighted.");
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : "Could not apply highlights to the browser tab.");
+        }
+      }
       id = writeMessages(id, [...history, { ...draft, content }]);
     } catch (e) {
       if (ac.signal.aborted) {
@@ -220,12 +238,12 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   }
 
 
-  async function requestBrowserAction(action: string, tabId?: number) {
+  async function requestBrowserAction(action: string, tabId?: number, goal?: string) {
     if (!isTauri()) { toast.error("Browser controls are available in the ScouterBird desktop app."); return; }
     if (!browserClientId) { toast.error("Waiting for Chrome or Edge to synchronize its open tabs."); return; }
     setBrowserMenuOpen(false);
     try {
-      const result = await invoke<{ tab?: BrowserTabItem; context?: { title?: string; url?: string; text?: string }; error?: string; permissionRequired?: string }>("request_browser_action", { action, tabId, clientId: browserClientId });
+      const result = await invoke<{ tab?: BrowserTabItem; context?: { title?: string; url?: string; text?: string }; error?: string; permissionRequired?: string }>("request_browser_action", { action, tabId, clientId: browserClientId, goal });
       if (result.error) {
         if (result.permissionRequired) toast.error("Allow ScouterBird to access this site in your browser extension settings, then try again.");
         else toast.error(result.error);
