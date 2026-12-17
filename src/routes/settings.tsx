@@ -79,7 +79,7 @@ function Seg<T extends string>({ value, options, onChange }: { value: T; options
 const PROVIDERS: { id: ProviderId; name: string; model: string; description: string }[] = [
   { id: "gemini", name: "Google Gemini", model: "gemini-3.8-flash", description: "Google's Gemini models" },
   { id: "lovable", name: "Lovable AI", model: "openai/gpt-6-astra", description: "Hosted gateway in the web preview" },
-  { id: "grok", name: "Grok (xAI)", model: "grok-3-mini", description: "Grok models from xAI" },
+  { id: "grok", name: "Grok (xAI)", model: "grok-4.7", description: "Grok models from xAI" },
   { id: "openai", name: "OpenAI", model: "gpt-4.1-mini", description: "GPT models" },
   { id: "anthropic", name: "Anthropic Claude", model: "claude-3-5-haiku-latest", description: "Claude models" },
   { id: "deepseek", name: "DeepSeek", model: "deepseek-chat", description: "DeepSeek chat models" },
