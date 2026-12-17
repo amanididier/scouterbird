@@ -265,7 +265,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           style={{ width: settings.composerWidth }}
         >
           {answerVisible && open && (
-            <motion.div layout={!reduce} initial={reduce ? false : { opacity: 0, y: 18, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reduce ? undefined : { opacity: 0, y: 12, scale: 0.985 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 30 }} className="flex flex-col gap-2 overflow-hidden rounded-2xl border border-border bg-card px-3 py-2 shadow-composer">
+            <motion.div layout={!reduce} initial={reduce ? false : { opacity: 0, y: 18, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reduce ? {} : { opacity: 0, y: 12, scale: 0.985 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 30 }} className="flex flex-col gap-2 overflow-hidden rounded-2xl border border-border bg-card px-3 py-2 shadow-composer">
               <div className="flex items-center justify-between px-2 py-1 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-2"><LogoMark className="h-4 w-4 text-foreground" />{conv?.title ?? "New conversation"}</span>
                 <span className="flex items-center gap-1">
