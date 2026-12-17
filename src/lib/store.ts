@@ -9,7 +9,7 @@ export type ProviderId = "lovable" | "demo" | "gemini" | "grok" | "openai" | "an
 export type ShortcutAction = "open" | "close" | "newConversation" | "focusInput" | "copyLatest";
 
 export type Settings = {
-  onboarded: boolean; provider: ProviderId; model: string; streaming: boolean;
+  onboarded: boolean; provider: ProviderId; model: string; customEndpoint?: string; streaming: boolean;
   theme: "light" | "dark" | "system"; composerWidth: number;
   position: "bottom-center" | "bottom-left" | "bottom-right"; reducedMotion: boolean;
   appAwareness: boolean; selectedText: boolean; screenCapture: boolean; reviewContext: boolean;
