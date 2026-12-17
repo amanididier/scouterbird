@@ -55,6 +55,19 @@ try {
   await page.waitForFunction(() => !document.querySelector('mark[data-scout-bird]'));
   if (await page.locator("#scout-bird-rail").count()) throw new Error("Clear did not remove the reading rail.");
 
+  // Exercise the same message path used by the desktop-to-extension highlight command.
+  const commandResult = await serviceWorker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    return chrome.tabs.sendMessage(tab.id, {
+      type: "SCOUTER_HIGHLIGHT",
+      goal: "solar energy renewable electricity battery storage"
+    });
+  });
+  if (!commandResult?.ok || commandResult.count < 1) throw new Error("Desktop highlight command did not apply any page highlights.");
+  await page.waitForSelector('mark[data-scout-bird]');
+  await page.evaluate(() => document.querySelector("#scout-bird-rail button:last-child")?.click());
+  await page.waitForFunction(() => !document.querySelector('mark[data-scout-bird]'));
+
   await page.evaluate(() => {
     const textNode = [...document.querySelectorAll("p")][0].firstChild;
     const range = document.createRange();
@@ -68,7 +81,7 @@ try {
   await page.waitForSelector("#scout-bird-selection button", { timeout: 5000 });
   const copyLabel = await page.locator("#scout-bird-selection button").first().innerText();
   if (copyLabel !== "Copy") throw new Error("Selection action pill did not expose the Copy action.");
-  console.log("PASS: Chromium loaded the unpacked MV3 extension; Shift+H highlights, the reading rail navigates/clears, and selection exposes Copy.");
+  console.log("PASS: Chromium loaded the unpacked MV3 extension; Shift+H and desktop messaging highlight page passages, the reading rail clears, and selection exposes Copy.");
 } finally {
   if (context) await context.close();
   await rm(tempRoot, { recursive: true, force: true });
