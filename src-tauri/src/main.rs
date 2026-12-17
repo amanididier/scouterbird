@@ -459,9 +459,79 @@ fn configure_global_shortcut(app: tauri::AppHandle, shortcut: String, paused: bo
     Ok(())
 }
 
+
+#[tauri::command]
+fn download_and_install_update(app: tauri::AppHandle, url: String, sha256: String) -> Result<(), String> {
+    let parsed = reqwest::Url::parse(&url).map_err(|_| "The update download URL is invalid.".to_string())?;
+    if parsed.scheme() != "https" || parsed.host_str() != Some("github.com") {
+        return Err("Updates must be downloaded from the official ScouterBird GitHub release.".into());
+    }
+    let expected = sha256.trim().to_ascii_lowercase();
+    if expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("The release does not include a valid SHA-256 checksum.".into());
+    }
+
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(300))
+        .build()
+        .map_err(|error| format!("Could not prepare the secure download: {error}"))?;
+    let mut response = client.get(parsed).header("Accept", "application/octet-stream").send()
+        .map_err(|error| format!("Update download failed: {error}"))?
+        .error_for_status().map_err(|error| format!("Update download failed: {error}"))?;
+    if response.content_length().is_some_and(|length| length > 300 * 1024 * 1024) {
+        return Err("The installer is larger than the permitted download size.".into());
+    }
+
+    let updates_dir = app.path().app_cache_dir().map_err(|error| error.to_string())?.join("updates");
+    std::fs::create_dir_all(&updates_dir).map_err(|error| format!("Could not prepare the update folder: {error}"))?;
+    let installer = updates_dir.join("ScouterBird-Setup.exe");
+    let temporary = updates_dir.join("ScouterBird-Setup.exe.download");
+    let mut file = std::fs::File::create(&temporary).map_err(|error| error.to_string())?;
+    let mut hasher = sha2::Sha256::new();
+    let mut total = 0u64;
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = response.read(&mut buffer).map_err(|error| format!("Could not read the installer: {error}"))?;
+        if count == 0 { break; }
+        total += count as u64;
+        if total > 300 * 1024 * 1024 {
+            let _ = std::fs::remove_file(&temporary);
+            return Err("The installer is larger than the permitted download size.".into());
+        }
+        hasher.update(&buffer[..count]);
+        std::io::Write::write_all(&mut file, &buffer[..count]).map_err(|error| error.to_string())?;
+    }
+    file.sync_all().map_err(|error| error.to_string())?;
+    let actual = format!("{:x}", hasher.finalize());
+    if actual != expected {
+        let _ = std::fs::remove_file(&temporary);
+        return Err("The installer checksum did not match. The update was not opened.".into());
+    }
+    if installer.exists() { std::fs::remove_file(&installer).map_err(|error| error.to_string())?; }
+    std::fs::rename(&temporary, &installer).map_err(|error| error.to_string())?;
+
+    #[cfg(target_os = "windows")]
+    {
+        let path = installer.to_string_lossy().replace("'", "''");
+        let script = format!("Start-Sleep -Seconds 2; Start-Process -FilePath '{}'", path);
+        std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+            .spawn()
+            .map_err(|error| format!("The installer was downloaded, but could not be opened: {error}"))?;
+        app.exit(0);
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+        let _ = std::fs::remove_file(&installer);
+        Err("Automatic installer launch is currently supported on Windows. Download the release manually for this platform.".into())
+    }
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_gemini_api_key, set_gemini_api_key, delete_gemini_api_key, get_provider_api_key, set_provider_api_key, delete_provider_api_key, configure_global_shortcut, request_browser_action, set_composer_visible])
+        .invoke_handler(tauri::generate_handler![get_gemini_api_key, set_gemini_api_key, delete_gemini_api_key, get_provider_api_key, set_provider_api_key, delete_provider_api_key, configure_global_shortcut, request_browser_action, set_composer_visible, download_and_install_update])
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, event| if event.state() == ShortcutState::Pressed { toggle_composer(app) }).build())

@@ -383,25 +383,28 @@ function TestingTab() {
 }
 
 function UpdateCheck() {
-  const [current, setCurrent] = useState("0.2.1");
-  const [latest, setLatest] = useState<{ tag_name: string; html_url: string; name?: string; assets?: { name: string; browser_download_url: string }[] } | null>(null);
+  const [current, setCurrent] = useState("0.2.2");
+  const [latest, setLatest] = useState<{ tag_name: string; html_url: string; name?: string; assets?: { name: string; browser_download_url: string; digest?: string | null }[] } | null>(null);
   const [status, setStatus] = useState("Checking for updates…");
+  const [installing, setInstalling] = useState(false);
+  const [hasUpdate, setHasUpdate] = useState(false);
 
   async function check() {
     setStatus("Checking for updates…");
     try {
-      const currentVersion = isTauri() ? await getVersion() : "0.2.1";
+      const currentVersion = isTauri() ? await getVersion() : "0.2.2";
       setCurrent(currentVersion);
       const response = await fetch("https://api.github.com/repos/amanididier/scouterbird/releases/latest", {
         headers: { Accept: "application/vnd.github+json" },
       });
       if (response.status === 404) {
         setLatest(null);
-        setStatus("No public release yet. New releases will be checked here automatically.");
+        setHasUpdate(false);
+        setStatus("No published release is available yet.");
         return;
       }
       if (!response.ok) throw new Error("GitHub release check failed.");
-      const release = await response.json() as { tag_name: string; html_url: string; name?: string; assets?: { name: string; browser_download_url: string }[] };
+      const release = await response.json() as { tag_name: string; html_url: string; name?: string; assets?: { name: string; browser_download_url: string; digest?: string | null }[] };
       setLatest(release);
       const numbers = (value: string) => value.replace(/^v/, "").split(".").map((part) => Number.parseInt(part, 10) || 0);
       const a = numbers(release.tag_name);
@@ -413,13 +416,35 @@ function UpdateCheck() {
           break;
         }
       }
+      setHasUpdate(comparison > 0);
       setStatus(comparison > 0 ? "A newer ScouterBird release is available." : "You're using the latest published version.");
     } catch {
       setStatus("Couldn't check right now. Check your internet connection and try again.");
     }
   }
 
+  async function downloadAndInstall() {
+    const installer = latest?.assets?.find((asset) => asset.name.toLowerCase().endsWith(".exe"));
+    const digest = installer?.digest?.replace(/^sha256:/i, "");
+    if (!installer || !digest || !/^[a-f0-9]{64}$/i.test(digest)) {
+      setStatus("This release has no verified Windows installer yet. Use the release page to download it manually.");
+      return;
+    }
+    setInstalling(true);
+    setStatus("Downloading and verifying the update…");
+    try {
+      await invoke("download_and_install_update", { url: installer.browser_download_url, sha256: digest });
+      setStatus("Update verified. ScouterBird is closing and the installer will open.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "The update could not be installed. You can download it manually.");
+      setInstalling(false);
+    }
+  }
+
   useEffect(() => { void check(); }, []);
+
+  const installer = latest?.assets?.find((asset) => asset.name.toLowerCase().endsWith(".exe"));
+  const verifiedInstaller = !!installer?.digest?.replace(/^sha256:/i, "").match(/^[a-f0-9]{64}$/i);
 
   return (
     <div className="mt-7 w-full border-t border-border pt-5">
@@ -429,11 +454,16 @@ function UpdateCheck() {
           <p className="mt-1 text-xs text-muted-foreground">Installed version: {current}</p>
           <p className="mt-1 text-xs text-muted-foreground">{status}</p>
         </div>
-        <button onClick={() => void check()} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary">Check now</button>
+        <button disabled={installing} onClick={() => void check()} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary disabled:opacity-50">Check now</button>
       </div>
-      {latest && <div className="mt-3 flex items-center justify-between gap-3 rounded-lg bg-secondary/60 px-3 py-2">
+      {latest && hasUpdate && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-secondary/60 px-3 py-2">
         <span className="text-xs font-medium">{latest.name || latest.tag_name}</span>
-        <span className="flex items-center gap-3"><a href={latest.assets?.find((asset) => asset.name.toLowerCase().endsWith(".exe"))?.browser_download_url || latest.html_url} target="_blank" rel="noreferrer" className="text-xs font-medium text-link underline underline-offset-2">{latest.assets?.some((asset) => asset.name.toLowerCase().endsWith(".exe")) ? "Download installer" : "View release"}</a><a href={latest.html_url} target="_blank" rel="noreferrer" className="text-xs text-muted-foreground underline underline-offset-2">Release notes</a></span>
+        <span className="flex items-center gap-3">
+          {isTauri() && verifiedInstaller
+            ? <button disabled={installing} onClick={() => void downloadAndInstall()} className="text-xs font-medium text-link underline underline-offset-2 disabled:opacity-50">{installing ? "Downloading…" : "Download and install"}</button>
+            : <a href={installer?.browser_download_url || latest.html_url} target="_blank" rel="noreferrer" className="text-xs font-medium text-link underline underline-offset-2">Download installer</a>}
+          <a href={latest.html_url} target="_blank" rel="noreferrer" className="text-xs text-muted-foreground underline underline-offset-2">Release notes</a>
+        </span>
       </div>}
     </div>
   );

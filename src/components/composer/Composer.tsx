@@ -277,7 +277,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
                 </span>
               </div>
               {!collapsed && (
-                <div ref={scrollRef} className="max-h-[52vh] space-y-4 overflow-y-auto px-4 py-4">
+                <div ref={scrollRef} className={cn(overlayWindow ? "max-h-[66vh]" : "max-h-[52vh]", "space-y-4 overflow-y-auto px-4 py-4")}>
                   {answerMessages.map((m, i) => (
                     <div key={m.id} className={m.role === "user" ? "flex justify-end" : ""}>
                       {m.role === "user" ? (
