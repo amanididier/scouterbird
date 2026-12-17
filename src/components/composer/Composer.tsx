@@ -135,7 +135,13 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight }); }, [live?.content, conv?.messages.length]);
 
   async function run(history: Message[]) {
-    const s = getState().settings;
+    const currentSettings = getState().settings;
+    const s = !isTauri() && currentSettings.provider !== "demo"
+      ? { ...currentSettings, provider: "lovable" as const, model: "openai/gpt-6-astra" }
+      : currentSettings;
+    if (!isTauri() && currentSettings.provider !== "demo" && currentSettings.provider !== "lovable") {
+      updateSettings({ provider: "lovable", model: "openai/gpt-6-astra" });
+    }
     const isDemo = s.provider === "demo";
     const orderedContext = [...ctx].sort((a, b) => (a.kind === "browser" ? 0 : a.kind === "tab-list" ? 1 : a.kind === "selection" ? 2 : 3) - (b.kind === "browser" ? 0 : b.kind === "tab-list" ? 1 : b.kind === "selection" ? 2 : 3));
     let contextRemaining = 56000;
