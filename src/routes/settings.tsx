@@ -101,7 +101,11 @@ function AiTab() {
   const selected = PROVIDERS.find((provider) => provider.id === s.provider) ?? PROVIDERS[0];
 
   useEffect(() => {
-    if (!desktop || s.provider === "demo") return;
+    if (!desktop) {
+      if (s.provider !== "lovable" && s.provider !== "demo") updateSettings({ provider: "lovable", model: "openai/gpt-6-astra" });
+      return;
+    }
+    if (s.provider === "lovable" || s.provider === "demo") return;
     void hasProviderKey(s.provider).then(setKeySaved).catch(() => setKeySaved(false));
     setKeyValue("");
     setStatus("idle");
