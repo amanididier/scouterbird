@@ -29,7 +29,7 @@ try {
   });
   const page = await context.newPage();
   await page.goto("https://example.com", { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => window.__scouterBirdContentReady === true, undefined, { timeout: 10000 });
+  // Content scripts run in Chrome's isolated world; verify injection through UI behavior below.
   await page.setContent(`<!doctype html>
     <html><head><title>Solar energy research</title></head>
     <body>
