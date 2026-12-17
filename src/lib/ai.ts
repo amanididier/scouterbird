@@ -201,7 +201,7 @@ export async function* streamAI(input: ChatInput): AsyncGenerator<string> {
   yield* streamOpenAICompatible(input, config, input.provider);
 }
 
-export async function selectHighlightPassages(input: { provider: ProviderId; model: string; customEndpoint?: string; request: string; pageContext: string; signal: AbortSignal }): Promise<string[]> {
+export async function selectHighlightPassages(input: { provider: ProviderId; model: string; customEndpoint?: string | undefined; request: string; pageContext: string; signal: AbortSignal }): Promise<string[]> {
   const config = PROVIDERS[input.provider];
   if (!config || config.kind === "gemini" || config.kind === "anthropic" || input.provider === "lovable" || input.provider === "demo") throw new Error("AI-selected highlighting currently requires an OpenAI-compatible provider such as Groq.");
   const key = await getKey(input.provider);
