@@ -1,7 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Message, ProviderId } from "@/lib/store";
 
-type ChatInput = { messages: Message[]; context: string; provider: ProviderId; model: string; signal: AbortSignal; customEndpoint?: string };
+type ChatInput = { messages: Message[]; context: string; provider: ProviderId; model: string; signal: AbortSignal; customEndpoint?: string | undefined };
 type ProviderConfig = { endpoint: string; model: string; kind?: "anthropic" | "gemini" | "openai" };
 
 const PROVIDERS: Partial<Record<ProviderId, ProviderConfig>> = {
