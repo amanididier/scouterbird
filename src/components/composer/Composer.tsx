@@ -31,6 +31,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   const [text, setText] = useState("");
   const [ctx, setCtx] = useState<Ctx[]>([]);
   const [streaming, setStreaming] = useState(false);
+  const [answerVisible, setAnswerVisible] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [browserMenuOpen, setBrowserMenuOpen] = useState(false);
   const [browserTabs, setBrowserTabs] = useState<BrowserTabItem[]>([]);
@@ -46,11 +47,13 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
 
   function setComposerVisibility(visible: boolean) {
     openComposer(visible);
+    if (!visible) setAnswerVisible(false);
     // The main workspace owns its own composer. Only the dedicated overlay
     // WebView should show or hide the native floating window.
     if (overlayWindow) void invoke("set_composer_visible", { visible });
   }
-  const hasResponse = messages.length > 0;
+  const lastUserIndex = messages.map((message) => message.role).lastIndexOf("user");
+  const answerMessages = lastUserIndex >= 0 ? messages.slice(lastUserIndex) : messages.slice(-1);
   const expanded = open || text.includes("\n") || text.length > 60 || ctx.length > 0;
 
   // Global keyboard handling (in the desktop app the open shortcut is registered system-wide by Tauri).
@@ -61,7 +64,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
       if (!isTauri() && matchShortcut(e, s.shortcuts.open)) { e.preventDefault(); setComposerVisibility(!getState().composerOpen); return; }
       if (!getState().composerOpen) return;
       if (matchShortcut(e, s.shortcuts.close)) { e.preventDefault(); setComposerVisibility(false); }
-      else if (matchShortcut(e, s.shortcuts.newConversation)) { e.preventDefault(); newConversation(); }
+      else if (matchShortcut(e, s.shortcuts.newConversation)) { e.preventDefault(); setAnswerVisible(false); newConversation(); }
       else if (matchShortcut(e, s.shortcuts.focusInput)) { e.preventDefault(); taRef.current?.focus(); }
       else if (matchShortcut(e, s.shortcuts.copyLatest)) {
         e.preventDefault();
@@ -84,6 +87,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     openComposer(true);
     void listen<{ visible: boolean }>("scouterbird://composer-visibility", (event) => {
       openComposer(Boolean(event.payload.visible));
+      if (!event.payload.visible) setAnswerVisible(false);
     }).then((stop) => { if (cancelled) stop(); else unlistenVisibility = stop; });
     void listen<BrowserContextPayload>("scouterbird://browser-context", (event) => {
       const tabs = event.payload.tabs ?? [];
@@ -131,19 +135,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight }); }, [live?.content, conv?.messages.length]);
 
   async function run(history: Message[]) {
-    const currentSettings = getState().settings;
-    const desktopGemini = isTauri() && currentSettings.provider !== "demo";
-    const webLovable = !isTauri() && (currentSettings.provider === "gemini" || currentSettings.provider === "openai-compatible");
-    const s = desktopGemini
-      ? { ...currentSettings, provider: "gemini" as const, model: "gemini-3.8-flash" }
-      : webLovable
-        ? { ...currentSettings, provider: "lovable" as const, model: "openai/gpt-6-astra" }
-        : currentSettings;
-    if (desktopGemini && (currentSettings.provider !== "gemini" || currentSettings.model !== "gemini-3.8-flash")) {
-      updateSettings({ provider: "gemini", model: "gemini-3.8-flash" });
-    } else if (webLovable) {
-      updateSettings({ provider: "lovable", model: "openai/gpt-6-astra" });
-    }
+    const s = getState().settings;
     const isDemo = s.provider === "demo";
     const orderedContext = [...ctx].sort((a, b) => (a.kind === "browser" ? 0 : a.kind === "tab-list" ? 1 : a.kind === "selection" ? 2 : 3) - (b.kind === "browser" ? 0 : b.kind === "tab-list" ? 1 : b.kind === "selection" ? 2 : 3));
     let contextRemaining = 56000;
@@ -159,12 +151,13 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     const draft: Message = { id: uid(), role: "assistant", content: "", ...(isDemo ? { demo: true, model: "Demo provider" } : { model: s.model }) };
     let id = writeMessages(activeId, history);
     setLive(draft);
+    setAnswerVisible(true);
     setStreaming(true);
     setCollapsed(false);
     let content = "";
     try {
       const last = history.at(-1)?.content ?? "";
-      const gen = isDemo ? streamDemo(last, ac.signal) : streamAI({ messages: history, context, provider: s.provider, model: s.model, signal: ac.signal });
+      const gen = isDemo ? streamDemo(last, ac.signal) : streamAI({ messages: history, context, provider: s.provider, model: s.model, customEndpoint: s.customEndpoint, signal: ac.signal });
       for await (const chunk of gen) {
         content += chunk;
         if (s.streaming) setLive({ ...draft, content });
@@ -262,15 +255,15 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           {...anim}
           role="region"
           aria-label="ScouterBird composer"
-          className={cn("fixed bottom-4 z-50 flex max-w-[calc(100vw-2rem)] flex-col justify-end gap-2", align)}
+          className={cn("fixed bottom-4 z-50 flex max-w-[calc(100vw-2rem)] flex-col justify-end gap-[10px]", align)}
           style={{ width: settings.composerWidth }}
         >
-          {hasResponse && open && (
-            <motion.div layout={!reduce} className="flex flex-col gap-2 overflow-hidden rounded-none border-0 bg-transparent px-2 py-1 shadow-none">
+          {answerVisible && open && (
+            <motion.div layout={!reduce} initial={reduce ? false : { opacity: 0, y: 18, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reduce ? undefined : { opacity: 0, y: 12, scale: 0.985 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 30 }} className="flex flex-col gap-2 overflow-hidden rounded-2xl border border-border bg-card px-3 py-2 shadow-composer">
               <div className="flex items-center justify-between px-2 py-1 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-2"><LogoMark className="h-4 w-4 text-foreground" />{conv?.title ?? "New conversation"}</span>
                 <span className="flex items-center gap-1">
-                  <button aria-label="New conversation" className="icon-btn" onClick={() => newConversation()}><Plus className="h-3.5 w-3.5" /></button>
+                  <button aria-label="New conversation" className="icon-btn" onClick={() => { setAnswerVisible(false); newConversation(); }}><Plus className="h-3.5 w-3.5" /></button>
                   <button aria-label={collapsed ? "Expand response" : "Collapse response"} className="icon-btn" onClick={() => setCollapsed((c) => !c)}>
                     {collapsed ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                   </button>
@@ -279,7 +272,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
               </div>
               {!collapsed && (
                 <div ref={scrollRef} className="max-h-[52vh] space-y-4 overflow-y-auto px-4 py-4">
-                  {messages.map((m, i) => (
+                  {answerMessages.map((m, i) => (
                     <div key={m.id} className={m.role === "user" ? "flex justify-end" : ""}>
                       {m.role === "user" ? (
                         <div className="max-w-[85%] rounded-2xl bg-secondary px-3.5 py-2 text-sm whitespace-pre-wrap">{m.content}</div>
