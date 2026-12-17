@@ -144,15 +144,24 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     }
     const isDemo = s.provider === "demo";
     const last = history.at(-1)?.content ?? "";
-    const wantsCurrentTabHighlights = isTauri() && /\b(highlight|highlights|highlighting|mark|colour|color)\b/i.test(last) && /\b(current|active|this|open)\s+(tab|page|website)\b/i.test(last);
+    const wantsCurrentTabHighlights = /\b(highlight|highlights|highlighting|mark|colour|color|annotate|emphasize|emphasise)\b/i.test(last);
+    const asksAboutPage = /\b(this|that|current|active|open)\s+(page|tab|website|article|document)\b|\b(on|in|from)\s+(this|that|the current|the active)\s+(page|tab|website|article|document)\b/i.test(last);
+    const shouldCaptureActiveTab = isTauri() && Boolean(browserClientId);
     let liveBrowserContext = "";
-    if (wantsCurrentTabHighlights) {
-      if (!browserClientId) { toast.error("ScouterBird is not connected to Chrome or Edge yet. Open your browser with the ScouterBird extension enabled, then try again."); return; }
+    if (shouldCaptureActiveTab) {
       try {
         const captured = await invoke<{context?: {title?: string; url?: string; text?: string}; error?: string; permissionRequired?: string}>("request_browser_action", { action: "capture_active_tab", clientId: browserClientId, goal: last });
-        if (captured.error || !captured.context) { toast.error(captured.permissionRequired ? "Allow ScouterBird to access this website in your browser extension settings, then try again." : captured.error || "ScouterBird could not read the active browser tab."); return; }
-        liveBrowserContext = "[CURRENT BROWSER TAB — captured by the ScouterBird browser extension]\nThe desktop app has successfully received this page from the connected browser extension. Use the page text below to answer the user's request.\nTitle: " + (captured.context.title || "Untitled page") + "\nURL: " + (captured.context.url || "") + "\nPAGE CONTENT:\n" + (captured.context.text || "");
-      } catch (error) { toast.error(error instanceof Error ? error.message : "Could not read the active browser tab."); return; }
+        if (captured.error || !captured.context) {
+          if (asksAboutPage || wantsCurrentTabHighlights) { toast.error(captured.permissionRequired ? "Allow ScouterBird to access this website in your browser extension settings, then try again." : captured.error || "ScouterBird could not read the active browser tab."); return; }
+        } else {
+          liveBrowserContext = "[CURRENT BROWSER TAB — captured by the ScouterBird browser extension]\nThe desktop app has successfully received this page from the connected browser extension. Answer questions about any detail in this page using the supplied content. The user may ask for summaries, explanations, comparisons, facts, definitions, or specific details. If asked to highlight, identify every relevant passage rather than only one item.\nTitle: " + (captured.context.title || "Untitled page") + "\nURL: " + (captured.context.url || "") + "\nFULL AVAILABLE PAGE CONTENT:\n" + (captured.context.text || "");
+        }
+      } catch (error) {
+        if (asksAboutPage || wantsCurrentTabHighlights) { toast.error(error instanceof Error ? error.message : "Could not read the active browser tab."); return; }
+      }
+    } else if (isTauri() && (asksAboutPage || wantsCurrentTabHighlights)) {
+      toast.error("ScouterBird is not connected to Chrome or Edge. Open your browser with the ScouterBird extension enabled, then try again.");
+      return;
     }
     const orderedContext = [...ctx].sort((a, b) => (a.kind === "browser" ? 0 : a.kind === "tab-list" ? 1 : a.kind === "selection" ? 2 : 3) - (b.kind === "browser" ? 0 : b.kind === "tab-list" ? 1 : b.kind === "selection" ? 2 : 3));
     let contextRemaining = 56000;
@@ -184,7 +193,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
       if (!content.trim()) throw new Error("The model returned an empty response. Try rephrasing.");
       if (wantsCurrentTabHighlights) {
         try {
-          const applied = await invoke<{highlighted?: number; error?: string}>("request_browser_action", { action: "highlight_active_tab", clientId: browserClientId, goal: content + "\n" + last });
+          const applied = await invoke<{highlighted?: number; error?: string}>("request_browser_action", { action: "highlight_active_tab", clientId: browserClientId, goal: last + "\n" + content });
           if (applied.error) toast.error(applied.error);
           else if (applied.highlighted) toast.success("Highlighted " + applied.highlighted + " important passages in your active tab.");
           else toast.message("The page was read, but no matching passages could be highlighted.");
