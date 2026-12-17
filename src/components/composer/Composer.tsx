@@ -77,18 +77,19 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   }, []);
 
   useEffect(() => {
-    if (!overlayWindow) return;
     let unlisten: (() => void) | undefined;
     let unlistenTabs: (() => void) | undefined;
     let unlistenVisibility: (() => void) | undefined;
     let cancelled = false;
-    // The composer WebView can be shown by the global shortcut or tray while
-    // React is already mounted. Keep the store and native window in lockstep.
-    openComposer(true);
-    void listen<{ visible: boolean }>("scouterbird://composer-visibility", (event) => {
-      openComposer(Boolean(event.payload.visible));
-      if (!event.payload.visible) setAnswerVisible(false);
-    }).then((stop) => { if (cancelled) stop(); else unlistenVisibility = stop; });
+    // Browser events must be subscribed by BOTH the main workspace and the
+    // floating composer. Only window-visibility events belong to the overlay.
+    if (overlayWindow) {
+      openComposer(true);
+      void listen<{ visible: boolean }>("scouterbird://composer-visibility", (event) => {
+        openComposer(Boolean(event.payload.visible));
+        if (!event.payload.visible) setAnswerVisible(false);
+      }).then((stop) => { if (cancelled) stop(); else unlistenVisibility = stop; });
+    }
     void listen<BrowserContextPayload>("scouterbird://browser-context", (event) => {
       const tabs = event.payload.tabs ?? [];
       if (!tabs.length) return;
@@ -262,16 +263,21 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
 
   async function requestBrowserAction(action: string, tabId?: number, goal?: string) {
     if (!isTauri()) { toast.error("Browser controls are available in the ScouterBird desktop app."); return; }
-    if (!browserClientId) { toast.error("Waiting for Chrome or Edge to synchronize its open tabs."); return; }
+    if (!browserClientId && action !== "list_tabs") { toast.error("No browser client has been identified yet. Run Test connection to discover the extension."); return; }
     setBrowserMenuOpen(false);
     try {
-      const result = await invoke<{ tab?: BrowserTabItem; context?: { title?: string; url?: string; text?: string }; error?: string; permissionRequired?: string }>("request_browser_action", { action, tabId, clientId: browserClientId, goal });
+      const result = await invoke<{ tabs?: BrowserTabItem[]; clientId?: string; tab?: BrowserTabItem; context?: { title?: string; url?: string; text?: string }; error?: string; permissionRequired?: string }>("request_browser_action", { action, tabId, clientId: browserClientId, goal });
       if (result.error) {
         if (result.permissionRequired) toast.error("Allow ScouterBird to access this site in your browser extension settings, then try again.");
         else toast.error(result.error);
         return;
       }
-      if (result.tab) {
+      if (result.tabs) {
+        setBrowserTabs(result.tabs);
+        if (result.clientId) setBrowserClientId(result.clientId);
+        setCtx((current) => [...current.filter((item) => item.kind !== "tab-list"), { id: uid(), label: result.tabs!.length + " open tabs", text: "Live browser tab index:\n" + result.tabs!.map((tab, index) => (index + 1) + ". " + (tab.active ? "[ACTIVE] " : "") + (tab.title || "Untitled tab") + "\n" + (tab.url || "")).join("\n"), kind: "tab-list" }]);
+        toast.success("Connected to browser extension — found " + result.tabs.length + " open tabs.");
+      } else if (result.tab) {
         const tab = result.tab;
         const summary = "Selected browser tab:\n" + (tab.title || "Untitled tab") + "\n" + (tab.url || "");
         setCtx((current) => [...current.filter((item) => item.kind !== "browser-tab"), { id: uid(), label: tab.active ? "Active tab" : "Selected tab", text: summary, kind: "browser-tab" }]);
@@ -355,6 +361,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
                   <button aria-label="Close browser menu" className="icon-btn h-7 w-7" onClick={() => setBrowserMenuOpen(false)}><X className="h-3.5 w-3.5" /></button>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  <button className="chip-btn rounded-lg border border-border px-2.5 py-1.5" onClick={() => void requestBrowserAction("list_tabs")}>Test connection / Refresh tabs</button>
                   <button className="chip-btn rounded-lg border border-border px-2.5 py-1.5" onClick={() => void requestBrowserAction("get_active_tab")}>Use active tab</button>
                   <button className="chip-btn rounded-lg border border-border px-2.5 py-1.5" onClick={() => void requestBrowserAction("capture_active_tab")}>Capture active page</button>
                 </div>
