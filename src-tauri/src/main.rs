@@ -146,7 +146,7 @@ impl BrowserBridgeState {
                     while data.completed_commands.len() > 2_000 { data.completed_commands.pop_front(); }
                 }
                 self.persist(&data)?;
-                return Err("Timed out at the browser-extension response stage. ScouterBird desktop accepted the tab request, but no extension client completed it. Check that the ScouterBird extension is enabled in Chrome or Edge, then fully restart the browser. If it still fails, reinstall the desktop app so its Native Messaging Host registration is repaired.".into());
+                return Err("Timed out waiting for the ScouterBird browser extension to complete the desktop command. The desktop command was queued, but the extension did not return a result through the local HTTP bridge. Check that the extension is enabled and its service worker has no connection error, then restart the browser extension and desktop app.".into());
             }
             let (next, wait) = self.changed.wait_timeout(data, deadline - now)
                 .map_err(|_| "Browser command queue is unavailable")?;
