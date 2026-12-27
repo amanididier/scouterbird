@@ -37,8 +37,16 @@ function mutateOutbox(mutator){
     const stored=await chrome.storage.local.get(OUTBOX_KEY);
     const current=Array.isArray(stored[OUTBOX_KEY])?stored[OUTBOX_KEY]:[];
     const next=await mutator(current);
-    if(next.length>MAX_OUTBOX)throw new Error("ScouterBird browser delivery queue is full. Reconnect the desktop before creating more browser events.");
-    await chrome.storage.local.set({[OUTBOX_KEY]:next});
+    // Tab lists are snapshots, not an event history. Keep only the newest
+    // pending snapshot so a busy browser cannot fill the durable queue while
+    // the desktop is offline. Context captures remain individually durable.
+    let latestTabsIndex=-1;
+    for(let index=next.length-1;index>=0;index--){
+      if(next[index]?.payload?.kind==="tabs"){latestTabsIndex=index;break;}
+    }
+    const compacted=latestTabsIndex<0?next:next.filter((item,index)=>item?.payload?.kind!=="tabs"||index===latestTabsIndex);
+    if(compacted.length>MAX_OUTBOX)throw new Error("ScouterBird browser delivery queue is full. Reconnect the desktop before creating more browser events.");
+    await chrome.storage.local.set({[OUTBOX_KEY]:compacted});
     return next;
   });
   queueMutation=operation.catch(()=>{});
@@ -202,6 +210,9 @@ async function flushOutbox(){
         const attempts=(item.attempts||0)+1;
         const delay=Math.min(5*60*1000,1000*Math.pow(2,Math.min(attempts,8)));
         updates.set(item.id,{...item,attempts,nextAttemptAt:Date.now()+delay,lastError:String(error).slice(0,300)});
+        // A failed bridge connection affects every later event too. Stop here
+        // instead of waiting up to 12 seconds for each queued browser event.
+        break;
       }
     }
     // Merge by stable ID so events enqueued while requests were in flight are
