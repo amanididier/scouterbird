@@ -231,11 +231,11 @@ async function recover(){
 chrome.runtime.onInstalled.addListener(async()=>{
   try{await chrome.contextMenus.create({id:"scouterbird-send-selection",title:"Send selection to ScouterBird",contexts:["selection"]});}catch{}
   chrome.alarms.create("scouterbird-recovery",{periodInMinutes:1});
-  await recover();
+  await recover().catch(()=>{});
 });
 chrome.runtime.onStartup.addListener(async()=>{
   chrome.alarms.create("scouterbird-recovery",{periodInMinutes:1});
-  await recover();
+  await recover().catch(()=>{});
 });
 chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==="scouterbird-recovery"){startCommandPolling();void ensureBridgeToken().catch(()=>{});void syncOpenTabs().catch(()=>{});void flushOutbox().catch(()=>{});void flushCommandResults().catch(()=>{});}});
 chrome.tabs.onCreated.addListener(()=>void syncOpenTabs().catch(()=>{}));
