@@ -14,6 +14,31 @@ let commandPollTimer=null;
 let commandPollInFlight=false;
 let commandResultsMutation=Promise.resolve();
 let commandClientId=null;
+let queueMutation=Promise.resolve();
+let flushInProgress=null;
+const readableTab=tab=>Boolean(tab?.id&&/^https?:\\/\\//i.test(tab.url||""));
+async function ensureCommandClientId(){
+  if(commandClientId)return commandClientId;
+  const stored=await chrome.storage.local.get(CLIENT_ID_KEY);
+  commandClientId=stored[CLIENT_ID_KEY];
+  if(typeof commandClientId!=="string"||!commandClientId){
+    commandClientId=crypto.randomUUID();
+    await chrome.storage.local.set({[CLIENT_ID_KEY]:commandClientId});
+  }
+  return commandClientId;
+}
+function mutateOutbox(mutator){
+  const operation=queueMutation.then(async()=>{
+    const stored=await chrome.storage.local.get(OUTBOX_KEY);
+    const current=Array.isArray(stored[OUTBOX_KEY])?stored[OUTBOX_KEY]:[];
+    const next=await mutator(current);
+    if(next.length>MAX_OUTBOX)throw new Error("ScouterBird browser delivery queue is full. Reconnect the desktop before creating more browser events.");
+    await chrome.storage.local.set({[OUTBOX_KEY]:next});
+    return next;
+  });
+  queueMutation=operation.catch(()=>{});
+  return operation;
+}
 
 async function ensureBridgeToken(force=false){
   if(!force){
