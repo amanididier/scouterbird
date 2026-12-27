@@ -547,7 +547,13 @@ function UpdateCheck() {
   );
 }
 
-function VersionLabel() {\n  const [version, setVersion] = useState("…");\n  useEffect(() => { if (isTauri()) void getVersion().then(setVersion).catch(() => setVersion("Unavailable")); else setVersion("Web preview"); }, []);\n  return <>{version}</>;\n}\n\nfunction AboutTab() {
+function VersionLabel() {
+  const [version, setVersion] = useState("…");
+  useEffect(() => { if (isTauri()) void getVersion().then(setVersion).catch(() => setVersion("Unavailable")); else setVersion("Web preview"); }, []);
+  return <>{version}</>;
+}
+
+function AboutTab() {
   return (
     <div className="flex flex-col items-start">
       <LogoMark className="h-14 w-14 text-foreground" />
