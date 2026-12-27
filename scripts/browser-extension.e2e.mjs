@@ -64,12 +64,14 @@ try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
   });
-  // Exercise the real extension startup/recovery path rather than reaching into
-  // the service worker's private lexical scope (which Playwright cannot evaluate).
-  // recover() publishes the initial tab snapshot and must pair + receive an ACK.
+  // Ask the extension to run its public recovery handshake. This exercises the
+  // same production pairing + initial tab snapshot path without relying on
+  // browser lifecycle timing for onInstalled/onStartup events.
+  const reconnect = await serviceWorker.evaluate(() => chrome.runtime.sendMessage({ type: "SB_CONNECT_BRIDGE" }));
+  if (!reconnect?.ok) throw new Error(`Extension bridge recovery failed: ${reconnect?.error || "unknown error"}`);
   await Promise.race([
     bridgeDelivery,
-    new Promise((_, reject) => setTimeout(() => reject(new Error("Extension did not pair with the desktop bridge and deliver its initial tab snapshot.")), 12000))
+    new Promise((_, reject) => setTimeout(() => reject(new Error(`Extension recovery completed but no authenticated tab snapshot arrived (pairings: ${pairingCount}, deliveries: ${tabDeliveryCount}).`)), 12000))
   ]);
   if (pairingCount < 1 || tabDeliveryCount < 1) throw new Error("Direct extension-to-desktop HTTP pairing or authenticated delivery failed.");
   // Content scripts run in Chrome's isolated world; verify injection through UI behavior below.
