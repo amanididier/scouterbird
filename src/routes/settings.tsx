@@ -378,7 +378,7 @@ function TestingTab() {
     setBrowserTest("testing");
     setBrowserError("");
     try {
-      // This is a real desktop -> native host -> extension -> desktop round trip.
+      // This is a real desktop -> authenticated local HTTP bridge -> extension -> desktop round trip.
       // The command only succeeds when the extension returns its live tab list.
       const result = await invoke<{ tabs?: { id: number; title: string; url: string; active: boolean }[]; clientId?: string; error?: string }>("request_browser_action", {
         action: "list_tabs",
@@ -399,7 +399,7 @@ function TestingTab() {
       setBrowserTabs([]);
       setBrowserClient("");
       setBrowserTest("failed");
-      const message = error instanceof Error ? error.message : "No verified response was received from the browser extension.";
+      const message = error instanceof Error ? error.message : typeof error === "string" ? error : error && typeof error === "object" && "message" in error ? String((error as { message?: unknown }).message) : "No verified response was received from the browser extension.";
       setBrowserError(message);
       toast.error(message);
     }
@@ -418,7 +418,7 @@ function TestingTab() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="text-sm font-semibold">Browser extension connection</div>
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">Checks a real round trip through the desktop bridge and asks the installed browser extension for its current open tabs. A running desktop bridge alone does not count as connected.</p>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">Checks a real round trip through the authenticated local HTTP bridge and asks the installed browser extension for its current open tabs. A running desktop bridge alone does not count as connected.</p>
             <p className={cn("mt-2 text-xs font-medium", browserTest === "connected" ? "text-emerald-600" : browserTest === "failed" ? "text-destructive" : "text-muted-foreground")}>
               {browserTest === "connected" ? "Connected · live extension response received" : browserTest === "testing" ? "Testing the browser connection…" : browserTest === "failed" ? "Connection not verified" : "Not tested"}
             </p>
