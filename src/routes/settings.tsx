@@ -459,7 +459,7 @@ function UpdateCheck() {
   const [installing, setInstalling] = useState(false);
   const [hasUpdate, setHasUpdate] = useState(false);
 
-  async function check() {
+  const check = useCallback(async () => {
     setStatus("Checking for updates…");
     try {
       const currentVersion = isTauri() ? await getVersion() : "0.2.2";
@@ -491,8 +491,7 @@ function UpdateCheck() {
     } catch {
       setStatus("Couldn't check right now. Check your internet connection and try again.");
     }
-  }
-
+  }, []);
   async function downloadAndInstall() {
     const installer = latest?.assets?.find((asset) => asset.name.toLowerCase().endsWith(".exe"));
     const digest = installer?.digest?.replace(/^sha256:/i, "");
@@ -520,7 +519,7 @@ function UpdateCheck() {
       window.removeEventListener("focus", refresh);
       window.clearInterval(interval);
     };
-  }, []);
+  }, [check]);
 
   const installer = latest?.assets?.find((asset) => asset.name.toLowerCase().endsWith(".exe"));
   const verifiedInstaller = !!installer?.digest?.replace(/^sha256:/i, "").match(/^[a-f0-9]{64}$/i);
