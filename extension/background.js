@@ -296,6 +296,7 @@ chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
   if(message?.type==="SB_GET_TABS"){syncOpenTabs().then(tabs=>sendResponse({tabs})).catch(error=>sendResponse({error:String(error)}));return true;}
   if(message?.type==="SB_SCAN_TABS"){scanTabs(message.tabIds,String(message.goal||"")).then(sendResponse).catch(error=>sendResponse({error:String(error)}));return true;}
   if(message?.type==="SB_GET_LATEST_CONTEXT"){chrome.storage.local.get(CONTEXT_KEY).then(result=>sendResponse({payload:result[CONTEXT_KEY]||null}));return true;}
+  if(message?.type==="SB_CONNECT_BRIDGE"){recover().then(()=>sendResponse({ok:true})).catch(error=>sendResponse({ok:false,error:String(error)}));return true;}
   if(message?.type==="SB_RETRY_BRIDGE"){flushOutbox().then(()=>sendResponse({ok:true})).catch(error=>sendResponse({ok:false,error:String(error)}));return true;}
 });
 
