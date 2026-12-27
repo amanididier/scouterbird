@@ -9,7 +9,6 @@ const MAX_PAGE_TEXT=26000;
 const MAX_OUTBOX=500;
 const BRIDGE_URL="http://127.0.0.1:17381";
 const BRIDGE_TOKEN_KEY="scouterBirdBridgeToken";
-const EXTENSION_ORIGIN="chrome-extension://pcbccafkdnhndbjmbcpfiolbeieaplll";
 let bridgeTokenPromise=null;
 let commandPollTimer=null;
 let commandPollInFlight=false;
