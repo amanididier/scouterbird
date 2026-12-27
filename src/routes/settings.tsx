@@ -511,7 +511,16 @@ function UpdateCheck() {
     }
   }
 
-  useEffect(() => { void check(); }, []);
+  useEffect(() => {
+    const refresh = () => { void check(); };
+    refresh();
+    window.addEventListener("focus", refresh);
+    const interval = window.setInterval(refresh, 6 * 60 * 60 * 1000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(interval);
+    };
+  }, []);
 
   const installer = latest?.assets?.find((asset) => asset.name.toLowerCase().endsWith(".exe"));
   const verifiedInstaller = !!installer?.digest?.replace(/^sha256:/i, "").match(/^[a-f0-9]{64}$/i);
