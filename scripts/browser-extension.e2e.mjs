@@ -10,6 +10,10 @@ const profile = join(tempRoot, "profile");
 const extensionPath = join(tempRoot, "extension");
 let context;
 const bridgeToken = "scouterbird-e2e-bridge-token-".padEnd(64, "x");
+let pairingCount = 0;
+let tabDeliveryCount = 0;
+let resolveBridgeDelivery;
+const bridgeDelivery = new Promise(resolve => { resolveBridgeDelivery = resolve; });
 const bridgeServer = createServer(async (req, res) => {
   const origin = req.headers.origin || "";
   res.setHeader("Access-Control-Allow-Origin", origin);
@@ -21,12 +25,12 @@ const bridgeServer = createServer(async (req, res) => {
   if (req.method === "OPTIONS") { res.writeHead(204).end(); return; }
   let body = "";
   for await (const chunk of req) body += chunk;
-  if (req.url === "/browser-pair" && req.method === "POST") { res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, token: bridgeToken })); return; }
+  if (req.url === "/browser-pair" && req.method === "POST") { pairingCount++; res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, token: bridgeToken })); return; }
   if (req.headers.authorization !== "Bearer " + bridgeToken) { res.writeHead(401, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: false, error: "Unauthorized test client" })); return; }
   if (req.url === "/browser-tabs" && req.method === "POST") {
     const payload = JSON.parse(body || "{}");
     if (!Array.isArray(payload.tabs) || !payload.eventId) { res.writeHead(400, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: false, error: "Invalid tab event" })); return; }
-    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, acknowledged: true })); return;
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, acknowledged: true })); tabDeliveryCount++; resolveBridgeDelivery(); return;
   }
   if (req.url === "/browser-command-poll" && req.method === "POST") { res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, sessionId: "e2e-session", command: null })); return; }
   res.writeHead(404, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: false, error: "Not found" }));
@@ -60,12 +64,14 @@ try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
   });
-  const bridgeCheck = await serviceWorker.evaluate(async () => {
-    const token = await ensureBridgeToken(true);
-    const result = await bridgePost("/browser-tabs", { tabs: [], eventId: "e2e-browser-bridge" });
-    return { tokenLength: token.length, acknowledged: result.acknowledged === true };
-  });
-  if (bridgeCheck.tokenLength < 64 || !bridgeCheck.acknowledged) throw new Error("Direct extension-to-desktop HTTP pairing or authenticated delivery failed.");
+  // Exercise the real extension startup/recovery path rather than reaching into
+  // the service worker's private lexical scope (which Playwright cannot evaluate).
+  // recover() publishes the initial tab snapshot and must pair + receive an ACK.
+  await Promise.race([
+    bridgeDelivery,
+    new Promise((_, reject) => setTimeout(() => reject(new Error("Extension did not pair with the desktop bridge and deliver its initial tab snapshot.")), 12000))
+  ]);
+  if (pairingCount < 1 || tabDeliveryCount < 1) throw new Error("Direct extension-to-desktop HTTP pairing or authenticated delivery failed.");
   // Content scripts run in Chrome's isolated world; verify injection through UI behavior below.
   // Keep the existing example.com document alive: page.setContent() navigates to
   // about:blank and discards the extension content script we just injected.
