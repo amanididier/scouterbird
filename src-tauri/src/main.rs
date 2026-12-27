@@ -205,7 +205,16 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
 
 fn respond(request: tiny_http::Request, status: u16, body: &str) {
     let mut response = Response::from_string(body).with_status_code(StatusCode(status));
-    if let Ok(header) = Header::from_bytes(b"Content-Type", b"application/json") { response.add_header(header); }
+    for (name, value) in [
+        (b"Content-Type".as_slice(), b"application/json".as_slice()),
+        (b"Access-Control-Allow-Origin".as_slice(), b"chrome-extension://pcbccafkdnhndbjmbcpfiolbeieaplll".as_slice()),
+        (b"Access-Control-Allow-Methods".as_slice(), b"GET, POST, OPTIONS".as_slice()),
+        (b"Access-Control-Allow-Headers".as_slice(), b"Authorization, Content-Type".as_slice()),
+        (b"Access-Control-Allow-Private-Network".as_slice(), b"true".as_slice()),
+        (b"Vary".as_slice(), b"Origin".as_slice()),
+    ] {
+        if let Ok(header) = Header::from_bytes(name, value) { response.add_header(header); }
+    }
     let _ = request.respond(response);
 }
 
@@ -220,6 +229,30 @@ fn start_browser_context_server(app: tauri::AppHandle, token: String) {
             let expected = token.clone();
             thread::spawn(move || {
                 let mut request = request;
+                let origin = request.headers().iter()
+                    .find(|header| header.field.equiv("Origin"))
+                    .map(|header| header.value.as_str()).unwrap_or("");
+                const EXTENSION_ORIGIN: &str = "chrome-extension://pcbccafkdnhndbjmbcpfiolbeieaplll";
+                if matches!(request.method(), &Method::Options) {
+                    if origin != EXTENSION_ORIGIN {
+                        respond(request, 403, r#"{"ok":false,"error":"Untrusted browser origin"}"#);
+                    } else {
+                        respond(request, 204, "");
+                    }
+                    return;
+                }
+                if !origin.is_empty() && origin != EXTENSION_ORIGIN {
+                    respond(request, 403, r#"{"ok":false,"error":"Untrusted browser origin"}"#);
+                    return;
+                }
+                if matches!(request.method(), &Method::Post) && request.url() == "/browser-pair" {
+                    if origin != EXTENSION_ORIGIN {
+                        respond(request, 403, r#"{"ok":false,"error":"Browser pairing requires the ScouterBird extension"}"#);
+                    } else {
+                        respond_json(request, 200, &serde_json::json!({"ok":true,"token":expected}));
+                    }
+                    return;
+                }
                 let authorization = request.headers().iter()
                     .find(|header| header.field.equiv("Authorization"))
                     .map(|header| header.value.as_str()).unwrap_or("");
@@ -543,9 +576,6 @@ fn main() {
             app.manage(BrowserBridgeState::new(bridge_state_path).map_err(std::io::Error::other)?);
             match bridge_token() {
                 Ok(token) => {
-                    if let Err(error) = install_native_messaging_host(app.handle()) {
-                        eprintln!("ScouterBird browser native host registration failed: {error}");
-                    }
                     start_browser_context_server(app.handle().clone(), token);
                 }
                 Err(error) => eprintln!("ScouterBird browser bridge is disabled because the OS credential vault is unavailable: {error}"),
