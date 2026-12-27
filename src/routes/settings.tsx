@@ -419,7 +419,7 @@ function TestingTab() {
           <div className="min-w-0">
             <div className="text-sm font-semibold">Browser extension connection</div>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">Checks a real round trip through the desktop bridge and asks the installed browser extension for its current open tabs. A running desktop bridge alone does not count as connected.</p>
-            <p className="mt-2 text-xs font-medium ${browserTest === "connected" ? "text-emerald-600" : browserTest === "failed" ? "text-destructive" : "text-muted-foreground"}">
+            <p className={cn("mt-2 text-xs font-medium", browserTest === "connected" ? "text-emerald-600" : browserTest === "failed" ? "text-destructive" : "text-muted-foreground")}>
               {browserTest === "connected" ? "Connected · live extension response received" : browserTest === "testing" ? "Testing the browser connection…" : browserTest === "failed" ? "Connection not verified" : "Not tested"}
             </p>
           </div>
