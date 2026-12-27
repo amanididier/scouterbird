@@ -7,19 +7,16 @@ const CLIENT_ID_KEY="scouterBirdBrowserClientId";
 const MAX_COMMAND_RESULTS=100;
 const MAX_PAGE_TEXT=26000;
 const MAX_OUTBOX=500;
-const NATIVE_HOST="app.scouterbird.browser";
-let nativePort=null;
-const pendingNative=new Map();
-
-// Durable state belongs in chrome.storage.local because MV3 workers can stop
-// between any two events. These locks only prevent races within one live worker.
-let queueMutation=Promise.resolve();
-let flushInProgress=null;
+const BRIDGE_URL="http://127.0.0.1:17381";
+const BRIDGE_TOKEN_KEY="scouterBirdBridgeToken";
+let bridgeTokenPromise=null;
 let commandPollTimer=null;
 let commandPollInFlight=false;
 let commandResultsMutation=Promise.resolve();
 let commandClientId=null;
-const readableTab=tab=>Boolean(tab?.id&&/^https?:\/\//i.test(tab.url||""));
+let queueMutation=Promise.resolve();
+let flushInProgress=null;
+const readableTab=tab=>Boolean(tab?.id&&/^https?:\\/\\//i.test(tab.url||""));
 async function ensureCommandClientId(){
   if(commandClientId)return commandClientId;
   const stored=await chrome.storage.local.get(CLIENT_ID_KEY);
@@ -30,8 +27,6 @@ async function ensureCommandClientId(){
   }
   return commandClientId;
 }
-
-
 function mutateOutbox(mutator){
   const operation=queueMutation.then(async()=>{
     const stored=await chrome.storage.local.get(OUTBOX_KEY);
@@ -45,47 +40,68 @@ function mutateOutbox(mutator){
   return operation;
 }
 
-function connectNativeHost(){
-  if(nativePort)return nativePort;
-  const port=chrome.runtime.connectNative(NATIVE_HOST);
-  nativePort=port;
+async function ensureBridgeToken(force=false){
+  if(!force){
+    const stored=await chrome.storage.local.get(BRIDGE_TOKEN_KEY);
+    if(typeof stored[BRIDGE_TOKEN_KEY]==="string"&&stored[BRIDGE_TOKEN_KEY].length>=64)return stored[BRIDGE_TOKEN_KEY];
+  }
+  if(bridgeTokenPromise)return bridgeTokenPromise;
+  bridgeTokenPromise=(async()=>{
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),5000);
+    try{
+      const response=await fetch(`${BRIDGE_URL}/browser-pair`,{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:"{}",
+        signal:controller.signal
+      });
+      const data=await response.json().catch(()=>null);
+      if(!response.ok||typeof data?.token!=="string"||data.token.length<64){
+        throw new Error(data?.error||`Desktop pairing failed (HTTP ${response.status})`);
+      }
+      await chrome.storage.local.set({[BRIDGE_TOKEN_KEY]:data.token});
+      return data.token;
+    }catch(error){
+      if(error?.name==="AbortError")throw new Error("Timed out while pairing with ScouterBird desktop on 127.0.0.1:17381");
+      if(error instanceof TypeError)throw new Error("Cannot reach ScouterBird desktop at 127.0.0.1:17381. Check that the desktop app is running and its local bridge started.");
+      throw error;
+    }finally{clearTimeout(timeout);bridgeTokenPromise=null;}
+  })();
+  return bridgeTokenPromise;
+}
+
+function startCommandPolling(){
   if(!commandPollTimer)commandPollTimer=setInterval(()=>void pollDesktopCommands(),1500);
-  port.onMessage.addListener(message=>{
-    const pending=pendingNative.get(message?.id);
-    if(!pending)return;
-    clearTimeout(pending.timeout);
-    pendingNative.delete(message.id);
-    if(message.ok&&(message.acknowledged===true||pending.allowUnacknowledged))pending.resolve(message.result??message);
-    else pending.reject(new Error(message.error||"Desktop did not acknowledge the browser event"));
-  });
-  port.onDisconnect.addListener(()=>{
-    const reason=chrome.runtime.lastError?.message||"ScouterBird native messaging host disconnected";
-    nativePort=null;
-    if(commandPollTimer){clearInterval(commandPollTimer);commandPollTimer=null;}
-    for(const [id,pending] of pendingNative){
-      clearTimeout(pending.timeout);
-      pending.reject(new Error(reason));
-      pendingNative.delete(id);
-    }
-  });
-  return port;
 }
 
-function bridgePost(path,payload,allowUnacknowledged=false){
-  return new Promise((resolve,reject)=>{
-    const id=crypto.randomUUID();
-    let port;
-    try{port=connectNativeHost();}catch(error){reject(error);return;}
-    const timeout=setTimeout(()=>{
-      pendingNative.delete(id);
-      reject(new Error("Timed out waiting for ScouterBird desktop acknowledgement"));
-    },12000);
-    pendingNative.set(id,{resolve,reject,timeout,allowUnacknowledged});
-    try{port.postMessage({type:"bridge_request",id,path,payload});}
-    catch(error){clearTimeout(timeout);pendingNative.delete(id);reject(error);}
-  });
+async function bridgePost(path,payload,_allowUnacknowledged=false){
+  startCommandPolling();
+  let token=await ensureBridgeToken();
+  for(let attempt=0;attempt<2;attempt++){
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),7000);
+    try{
+      const response=await fetch(`${BRIDGE_URL}${path}`,{
+        method:"POST",
+        headers:{"Content-Type":"application/json","Authorization":`Bearer ${token}`},
+        body:JSON.stringify(payload),
+        signal:controller.signal
+      });
+      const data=await response.json().catch(()=>null);
+      if(response.status===401&&attempt===0){
+        await chrome.storage.local.remove(BRIDGE_TOKEN_KEY);
+        token=await ensureBridgeToken(true);
+        continue;
+      }
+      if(!response.ok||data?.ok===false)throw new Error(data?.error||`Desktop bridge rejected ${path} (HTTP ${response.status})`);
+      return data;
+    }catch(error){
+      if(error?.name==="AbortError")throw new Error(`Timed out waiting for ScouterBird desktop at ${path}`);
+      if(error instanceof TypeError)throw new Error("Cannot reach ScouterBird desktop at 127.0.0.1:17381. Check that the desktop app is running and its local bridge started.");
+      throw error;
+    }finally{clearTimeout(timeout);}
+  }
+  throw new Error("ScouterBird desktop pairing was rejected");
 }
-
 
 async function executeDesktopCommand(command){
   const action=String(command?.action||""),selectedId=Number(command?.tabId);
@@ -147,7 +163,7 @@ async function flushCommandResults(){
 }
 
 async function pollDesktopCommands(){
-  if(commandPollInFlight||!nativePort)return;
+  if(commandPollInFlight)return;
   commandPollInFlight=true;
   try{
     await ensureCommandClientId();
@@ -202,6 +218,9 @@ async function flushOutbox(){
         const attempts=(item.attempts||0)+1;
         const delay=Math.min(5*60*1000,1000*Math.pow(2,Math.min(attempts,8)));
         updates.set(item.id,{...item,attempts,nextAttemptAt:Date.now()+delay,lastError:String(error).slice(0,300)});
+        // A failed bridge connection affects every later event too. Stop here
+        // instead of waiting up to 12 seconds for each queued browser event.
+        break;
       }
     }
     // Merge by stable ID so events enqueued while requests were in flight are
@@ -227,7 +246,8 @@ async function syncOpenTabs(forcePublish=false){
 }
 
 async function recover(){
-  try{connectNativeHost();}catch(error){}
+  startCommandPolling();
+  await ensureBridgeToken();
   await ensureCommandClientId();
   await syncOpenTabs(true);
   await flushOutbox();
@@ -236,19 +256,19 @@ async function recover(){
 chrome.runtime.onInstalled.addListener(async()=>{
   try{await chrome.contextMenus.create({id:"scouterbird-send-selection",title:"Send selection to ScouterBird",contexts:["selection"]});}catch{}
   chrome.alarms.create("scouterbird-recovery",{periodInMinutes:1});
-  await recover();
+  await recover().catch(()=>{});
 });
 chrome.runtime.onStartup.addListener(async()=>{
   chrome.alarms.create("scouterbird-recovery",{periodInMinutes:1});
-  await recover();
+  await recover().catch(()=>{});
 });
-chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==="scouterbird-recovery"){try{connectNativeHost();}catch(error){}void syncOpenTabs();void flushOutbox();void flushCommandResults();}});
-chrome.tabs.onCreated.addListener(()=>void syncOpenTabs());
-chrome.tabs.onRemoved.addListener(()=>void syncOpenTabs());
-chrome.tabs.onReplaced.addListener(()=>void syncOpenTabs());
-chrome.tabs.onActivated.addListener(()=>void syncOpenTabs());
-chrome.tabs.onUpdated.addListener((_id,change)=>{if(change.status==="complete"||change.title||change.url)void syncOpenTabs();});
-chrome.windows.onFocusChanged.addListener(()=>void syncOpenTabs());
+chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==="scouterbird-recovery"){startCommandPolling();void ensureBridgeToken().catch(()=>{});void syncOpenTabs().catch(()=>{});void flushOutbox().catch(()=>{});void flushCommandResults().catch(()=>{});}});
+chrome.tabs.onCreated.addListener(()=>void syncOpenTabs().catch(()=>{}));
+chrome.tabs.onRemoved.addListener(()=>void syncOpenTabs().catch(()=>{}));
+chrome.tabs.onReplaced.addListener(()=>void syncOpenTabs().catch(()=>{}));
+chrome.tabs.onActivated.addListener(()=>void syncOpenTabs().catch(()=>{}));
+chrome.tabs.onUpdated.addListener((_id,change)=>{if(change.status==="complete"||change.title||change.url)void syncOpenTabs().catch(()=>{});});
+chrome.windows.onFocusChanged.addListener(()=>void syncOpenTabs().catch(()=>{}));
 
 async function captureTab(tab,goal,highlight=false){
   if(!readableTab(tab))return{skipped:true,title:tab?.title||"Restricted browser page",url:tab?.url||""};
@@ -276,6 +296,7 @@ chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
   if(message?.type==="SB_GET_TABS"){syncOpenTabs().then(tabs=>sendResponse({tabs})).catch(error=>sendResponse({error:String(error)}));return true;}
   if(message?.type==="SB_SCAN_TABS"){scanTabs(message.tabIds,String(message.goal||"")).then(sendResponse).catch(error=>sendResponse({error:String(error)}));return true;}
   if(message?.type==="SB_GET_LATEST_CONTEXT"){chrome.storage.local.get(CONTEXT_KEY).then(result=>sendResponse({payload:result[CONTEXT_KEY]||null}));return true;}
+  if(message?.type==="SB_CONNECT_BRIDGE"){recover().then(()=>sendResponse({ok:true})).catch(error=>sendResponse({ok:false,error:String(error)}));return true;}
   if(message?.type==="SB_RETRY_BRIDGE"){flushOutbox().then(()=>sendResponse({ok:true})).catch(error=>sendResponse({ok:false,error:String(error)}));return true;}
 });
 

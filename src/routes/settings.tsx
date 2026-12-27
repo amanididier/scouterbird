@@ -363,6 +363,47 @@ function GeneralTab() {
 }
 
 function TestingTab() {
+  const [browserTest, setBrowserTest] = useState<"idle" | "testing" | "connected" | "failed">("idle");
+  const [browserTabs, setBrowserTabs] = useState<{ id: number; title: string; url: string; active: boolean }[]>([]);
+  const [browserClient, setBrowserClient] = useState("");
+  const [browserCheckedAt, setBrowserCheckedAt] = useState("");
+  const [browserError, setBrowserError] = useState("");
+
+  async function testBrowserConnection() {
+    if (!isTauri()) {
+      setBrowserTest("failed");
+      setBrowserError("This test requires the installed ScouterBird desktop app.");
+      return;
+    }
+    setBrowserTest("testing");
+    setBrowserError("");
+    try {
+      // This is a real desktop -> authenticated local HTTP bridge -> extension -> desktop round trip.
+      // The command only succeeds when the extension returns its live tab list.
+      const result = await invoke<{ tabs?: { id: number; title: string; url: string; active: boolean }[]; clientId?: string; error?: string }>("request_browser_action", {
+        action: "list_tabs",
+        tabId: null,
+        clientId: null,
+        goal: null,
+      });
+      if (result?.error) throw new Error(result.error);
+      if (!result || !Array.isArray(result.tabs) || typeof result.clientId !== "string" || !result.clientId) {
+        throw new Error("The extension replied, but did not return a valid browser identity and tab list.");
+      }
+      setBrowserTabs(result.tabs);
+      setBrowserClient(result.clientId);
+      setBrowserCheckedAt(new Date().toLocaleTimeString());
+      setBrowserTest("connected");
+      toast.success(`Browser connection verified. Received ${result.tabs.length} live tab(s).`);
+    } catch (error) {
+      setBrowserTabs([]);
+      setBrowserClient("");
+      setBrowserTest("failed");
+      const message = error instanceof Error ? error.message : typeof error === "string" ? error : error && typeof error === "object" && "message" in error ? String((error as { message?: unknown }).message) : "No verified response was received from the browser extension.";
+      setBrowserError(message);
+      toast.error(message);
+    }
+  }
   function seed() {
     const now = Date.now();
     const mk = (title: string, q: string, a: string, ago: number) => ({ id: uid(), title, updatedAt: now - ago, messages: [{ id: uid(), role: "user" as const, content: q }, { id: uid(), role: "assistant" as const, content: a, demo: true, model: "Demo provider" }] });
@@ -373,6 +414,35 @@ function TestingTab() {
   return (
     <div>
       <p className="mb-2 text-sm text-muted-foreground">Tools for checking the interface without a real provider. Simulated answers are always labelled.</p>
+      <section className="mb-6 rounded-xl border border-border p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-sm font-semibold">Browser extension connection</div>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">Checks a real round trip through the authenticated local HTTP bridge and asks the installed browser extension for its current open tabs. A running desktop bridge alone does not count as connected.</p>
+            <p className={cn("mt-2 text-xs font-medium", browserTest === "connected" ? "text-emerald-600" : browserTest === "failed" ? "text-destructive" : "text-muted-foreground")}>
+              {browserTest === "connected" ? "Connected · live extension response received" : browserTest === "testing" ? "Testing the browser connection…" : browserTest === "failed" ? "Connection not verified" : "Not tested"}
+            </p>
+          </div>
+          <button onClick={() => void testBrowserConnection()} disabled={browserTest === "testing" || !isTauri()} className="shrink-0 rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-secondary disabled:opacity-50">
+            {browserTest === "testing" ? "Testing…" : "Test browser connection"}
+          </button>
+        </div>
+        {browserTest === "connected" && <div className="mt-4 border-t border-border pt-3">
+          <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
+            <span>Live tabs received: <strong className="text-foreground">{browserTabs.length}</strong></span>
+            <span>Verified at: <strong className="text-foreground">{browserCheckedAt}</strong></span>
+          </div>
+          <p className="mt-1 break-all text-[10px] text-muted-foreground">Browser client: {browserClient}</p>
+          {browserTabs.length > 0 ? <div className="mt-3 max-h-52 space-y-1 overflow-y-auto">
+            {browserTabs.map((tab) => <div key={tab.id} className="flex min-w-0 items-start gap-2 rounded-lg bg-secondary/50 px-3 py-2">
+              <span className={cn("mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full", tab.active ? "bg-emerald-500" : "bg-muted-foreground/40")} />
+              <div className="min-w-0"><p className="truncate text-xs font-medium">{tab.title || "Untitled tab"}{tab.active ? " · Active" : ""}</p><p className="truncate text-[10px] text-muted-foreground">{tab.url}</p></div>
+            </div>)}
+          </div> : <p className="mt-3 text-xs text-muted-foreground">The extension responded successfully. No readable HTTP/HTTPS tabs are currently open.</p>}
+        </div>}
+        {browserTest === "failed" && <p className="mt-3 rounded-lg bg-destructive/5 px-3 py-2 text-xs leading-5 text-destructive">{browserError}</p>}
+        {!isTauri() && <p className="mt-2 text-xs text-muted-foreground">Available in the installed desktop application.</p>}
+      </section>
       <Row title="Sample conversations"><button className="rounded-full border border-border px-3 py-1.5 text-xs" onClick={seed}>Add samples</button></Row>
       <Row title="Streaming response" sub="Any prompt in demo mode."><button className="rounded-full border border-border px-3 py-1.5 text-xs" onClick={() => demo("Hello")}>Try</button></Row>
       <Row title="Code block response"><button className="rounded-full border border-border px-3 py-1.5 text-xs" onClick={() => demo("write code")}>Try</button></Row>
@@ -383,16 +453,16 @@ function TestingTab() {
 }
 
 function UpdateCheck() {
-  const [current, setCurrent] = useState("0.2.2");
+  const [current, setCurrent] = useState("0.2.3");
   const [latest, setLatest] = useState<{ tag_name: string; html_url: string; name?: string; assets?: { name: string; browser_download_url: string; digest?: string | null }[] } | null>(null);
   const [status, setStatus] = useState("Checking for updates…");
   const [installing, setInstalling] = useState(false);
   const [hasUpdate, setHasUpdate] = useState(false);
 
-  async function check() {
+  const check = useCallback(async () => {
     setStatus("Checking for updates…");
     try {
-      const currentVersion = isTauri() ? await getVersion() : "0.2.2";
+      const currentVersion = isTauri() ? await getVersion() : "0.2.3";
       setCurrent(currentVersion);
       const response = await fetch("https://api.github.com/repos/amanididier/scouterbird/releases/latest", {
         headers: { Accept: "application/vnd.github+json" },
@@ -421,8 +491,7 @@ function UpdateCheck() {
     } catch {
       setStatus("Couldn't check right now. Check your internet connection and try again.");
     }
-  }
-
+  }, []);
   async function downloadAndInstall() {
     const installer = latest?.assets?.find((asset) => asset.name.toLowerCase().endsWith(".exe"));
     const digest = installer?.digest?.replace(/^sha256:/i, "");
@@ -441,7 +510,16 @@ function UpdateCheck() {
     }
   }
 
-  useEffect(() => { void check(); }, []);
+  useEffect(() => {
+    const refresh = () => { void check(); };
+    refresh();
+    window.addEventListener("focus", refresh);
+    const interval = window.setInterval(refresh, 6 * 60 * 60 * 1000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(interval);
+    };
+  }, [check]);
 
   const installer = latest?.assets?.find((asset) => asset.name.toLowerCase().endsWith(".exe"));
   const verifiedInstaller = !!installer?.digest?.replace(/^sha256:/i, "").match(/^[a-f0-9]{64}$/i);
@@ -469,12 +547,18 @@ function UpdateCheck() {
   );
 }
 
+function VersionLabel() {
+  const [version, setVersion] = useState("…");
+  useEffect(() => { if (isTauri()) void getVersion().then(setVersion).catch(() => setVersion("Unavailable")); else setVersion("Web preview"); }, []);
+  return <>{version}</>;
+}
+
 function AboutTab() {
   return (
     <div className="flex flex-col items-start">
       <LogoMark className="h-14 w-14 text-foreground" />
       <h2 className="mt-4 text-lg font-semibold">ScouterBird</h2>
-      <p className="text-xs text-muted-foreground">Version 0.2.1 · Windows desktop</p>
+      <p className="text-xs text-muted-foreground">Version <VersionLabel /> · Windows desktop</p>
       <p className="mt-4 max-w-md text-sm text-muted-foreground">A universal AI companion that comes to you, across every app on your desktop. Conversations and settings stay on this device.</p>
       <UpdateCheck />
     </div>

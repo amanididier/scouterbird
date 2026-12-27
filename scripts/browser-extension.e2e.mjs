@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { createServer } from "node:http";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -8,14 +9,41 @@ const tempRoot = await mkdtemp(join(tmpdir(), "scouterbird-extension-e2e-"));
 const profile = join(tempRoot, "profile");
 const extensionPath = join(tempRoot, "extension");
 let context;
+const bridgeToken = "scouterbird-e2e-bridge-token-".padEnd(64, "x");
+let pairingCount = 0;
+let tabDeliveryCount = 0;
+let resolveBridgeDelivery;
+const bridgeDelivery = new Promise(resolve => { resolveBridgeDelivery = resolve; });
+const bridgeServer = createServer(async (req, res) => {
+  const origin = req.headers.origin || "";
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+  res.setHeader("Access-Control-Allow-Private-Network", "true");
+  res.setHeader("Vary", "Origin");
+  if (origin !== "chrome-extension://pcbccafkdnhndbjmbcpfiolbeieaplll") { res.writeHead(403).end(); return; }
+  if (req.method === "OPTIONS") { res.writeHead(204).end(); return; }
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  if (req.url === "/browser-pair" && req.method === "POST") { pairingCount++; res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, token: bridgeToken })); return; }
+  if (req.headers.authorization !== "Bearer " + bridgeToken) { res.writeHead(401, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: false, error: "Unauthorized test client" })); return; }
+  if (req.url === "/browser-tabs" && req.method === "POST") {
+    const payload = JSON.parse(body || "{}");
+    if (!Array.isArray(payload.tabs) || !payload.eventId) { res.writeHead(400, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: false, error: "Invalid tab event" })); return; }
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, acknowledged: true })); tabDeliveryCount++; resolveBridgeDelivery(); return;
+  }
+  if (req.url === "/browser-command-poll" && req.method === "POST") { res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, sessionId: "e2e-session", command: null })); return; }
+  res.writeHead(404, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: false, error: "Not found" }));
+});
 try {
+  await new Promise((resolve, reject) => { bridgeServer.once("error", reject); bridgeServer.listen(17381, "127.0.0.1", resolve); });
   await cp(sourceExtensionPath, extensionPath, { recursive: true });
   // Static content scripts need granted host access. Model the user granting
   // the test site in a temporary copy; the shipped manifest keeps this optional.
   const manifestPath = join(extensionPath, "manifest.json");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   delete manifest.optional_host_permissions;
-  manifest.host_permissions = ["https://example.com/*"];
+  manifest.host_permissions = ["https://example.com/*", "http://127.0.0.1:17381/*"];
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
   context = await chromium.launchPersistentContext(profile, {
     headless: false,
@@ -36,6 +64,16 @@ try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
   });
+  // Ask the extension to run its public recovery handshake. This exercises the
+  // same production pairing + initial tab snapshot path without relying on
+  // browser lifecycle timing for onInstalled/onStartup events.
+  const reconnect = await serviceWorker.evaluate(() => chrome.runtime.sendMessage({ type: "SB_CONNECT_BRIDGE" }));
+  if (!reconnect?.ok) throw new Error(`Extension bridge recovery failed: ${reconnect?.error || "unknown error"}`);
+  await Promise.race([
+    bridgeDelivery,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(`Extension recovery completed but no authenticated tab snapshot arrived (pairings: ${pairingCount}, deliveries: ${tabDeliveryCount}).`)), 12000))
+  ]);
+  if (pairingCount < 1 || tabDeliveryCount < 1) throw new Error("Direct extension-to-desktop HTTP pairing or authenticated delivery failed.");
   // Content scripts run in Chrome's isolated world; verify injection through UI behavior below.
   // Keep the existing example.com document alive: page.setContent() navigates to
   // about:blank and discards the extension content script we just injected.
@@ -86,5 +124,6 @@ try {
   console.log("PASS: Chromium loaded the unpacked MV3 extension; Shift+H and desktop messaging highlight page passages, the reading rail clears, and selection exposes Copy.");
 } finally {
   if (context) await context.close();
+  await new Promise(resolve => bridgeServer.close(resolve));
   await rm(tempRoot, { recursive: true, force: true });
 }
