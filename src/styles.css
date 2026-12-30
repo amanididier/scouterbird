@@ -192,11 +192,11 @@
 }
 
 
-/* The native composer is an opaque surface: never reveal the app or page behind it. */
+/* The floating Tauri overlay owns its glass surfaces; the main workspace stays unchanged. */
 html:has([data-composer-overlay="true"]),
 body:has([data-composer-overlay="true"]) {
   min-height: 100%;
-  background: var(--color-background) !important;
+  background: transparent !important;
 }
 body:has([data-composer-overlay="true"]) {
   margin: 0;
@@ -204,5 +204,21 @@ body:has([data-composer-overlay="true"]) {
 }
 [data-composer-overlay="true"] {
   min-height: 100vh;
-  background: var(--color-background);
+  background: transparent;
+}
+.scouterbird-overlay-glass {
+  color: var(--color-foreground);
+  background: color-mix(in oklab, var(--color-background) 76%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-foreground) 12%, transparent);
+  box-shadow: 0 18px 55px oklch(0 0 0 / 18%), inset 0 1px 0 oklch(1 0 0 / 36%);
+  backdrop-filter: blur(28px) saturate(1.35);
+  -webkit-backdrop-filter: blur(28px) saturate(1.35);
+}
+.dark .scouterbird-overlay-glass {
+  background: oklch(0.19 0 0 / 82%);
+  border-color: oklch(1 0 0 / 12%);
+  box-shadow: 0 18px 55px oklch(0 0 0 / 42%), inset 0 1px 0 oklch(1 0 0 / 8%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .scouterbird-overlay-glass { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
