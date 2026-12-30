@@ -20,7 +20,7 @@ The Settings → About page checks GitHub Releases for a newer version. On Windo
 
 ## Browser companion
 
-The Chromium extension is in `extension/`. It keeps a local index of open tab titles and URLs, then reads page contents only after you explicitly request a scan. It can scan the current tab, checked tabs, or up to 40 readable tabs after you grant website access.
+The Chromium extension is in `extension/`. It keeps a local index of open tab titles and URLs. When you send a question from the desktop composer, ScouterBird ranks those tabs against your prompt and reads up to five relevant pages before the AI answers. You can also explicitly scan the current tab, checked tabs, or up to 40 readable tabs after granting website access.
 
 See [extension installation and privacy notes](extension/README.md).
 
