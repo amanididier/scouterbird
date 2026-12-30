@@ -83,6 +83,7 @@ jobs:
           npx playwright install chromium
 
       - name: Run real Chromium extension integration tests
+        timeout-minutes: 8
         run: node scripts/browser-extension.e2e.mjs
 
       - name: Test durable desktop browser bridge

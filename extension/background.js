@@ -16,7 +16,7 @@ let commandResultsMutation=Promise.resolve();
 let commandClientId=null;
 let queueMutation=Promise.resolve();
 let flushInProgress=null;
-const readableTab=tab=>Boolean(tab?.id&&/^https?:\\/\\//i.test(tab.url||""));
+const readableTab=tab=>Boolean(tab?.id&&/^https?:\/\//i.test(tab.url||""));
 async function ensureCommandClientId(){
   if(commandClientId)return commandClientId;
   const stored=await chrome.storage.local.get(CLIENT_ID_KEY);

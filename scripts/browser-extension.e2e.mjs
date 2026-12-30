@@ -14,6 +14,7 @@ let pairingCount = 0;
 let tabDeliveryCount = 0;
 let resolveBridgeDelivery;
 const bridgeDelivery = new Promise(resolve => { resolveBridgeDelivery = resolve; });
+const pageServer = createServer((_req, res) => { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><html><head><title>ScouterBird E2E</title></head><body><main><h1>Extension integration test</h1></main></body></html>"); });
 const bridgeServer = createServer(async (req, res) => {
   const origin = req.headers.origin || "";
   res.setHeader("Access-Control-Allow-Origin", origin);
@@ -37,16 +38,17 @@ const bridgeServer = createServer(async (req, res) => {
 });
 try {
   await new Promise((resolve, reject) => { bridgeServer.once("error", reject); bridgeServer.listen(17381, "127.0.0.1", resolve); });
+  await new Promise((resolve, reject) => { pageServer.once("error", reject); pageServer.listen(17382, "127.0.0.1", resolve); });
   await cp(sourceExtensionPath, extensionPath, { recursive: true });
   // Static content scripts need granted host access. Model the user granting
   // the test site in a temporary copy; the shipped manifest keeps this optional.
   const manifestPath = join(extensionPath, "manifest.json");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   delete manifest.optional_host_permissions;
-  manifest.host_permissions = ["https://example.com/*", "http://127.0.0.1:17381/*"];
+  manifest.host_permissions = ["http://127.0.0.1/*"];
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
   context = await chromium.launchPersistentContext(profile, {
-    headless: false,
+    headless: true,
     channel: "chromium",
     args: [
       `--disable-extensions-except=${extensionPath}`,
@@ -56,7 +58,7 @@ try {
     ]
   });
   const page = await context.newPage();
-  await page.goto("https://example.com", { waitUntil: "domcontentloaded" });
+  await page.goto("http://127.0.0.1:17382", { waitUntil: "domcontentloaded" });
   // Explicitly inject through the extension service worker. This avoids a race where
   // Chromium has not attached the manifest content script before the first test action.
   const serviceWorker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
@@ -124,6 +126,7 @@ try {
   console.log("PASS: Chromium loaded the unpacked MV3 extension; Shift+H and desktop messaging highlight page passages, the reading rail clears, and selection exposes Copy.");
 } finally {
   if (context) await context.close();
-  await new Promise(resolve => bridgeServer.close(resolve));
+  if (pageServer.listening) await new Promise(resolve => pageServer.close(resolve));
+  if (bridgeServer.listening) await new Promise(resolve => bridgeServer.close(resolve));
   await rm(tempRoot, { recursive: true, force: true });
 }
