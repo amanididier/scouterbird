@@ -161,6 +161,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     const asksAboutPage = /\b(this|that|current|active|open)\s+(page|tab|website|article|document)\b|\b(on|in|from)\s+(this|that|the current|the active)\s+(page|tab|website|article|document)\b/i.test(last);
     const shouldCaptureBrowserTabs = isTauri() && Boolean(browserClientId) && browserTabs.length > 0;
     let liveBrowserContext = "";
+    let activePageContext = "";
     if (shouldCaptureBrowserTabs) {
       try {
         const tokens = [...new Set((last.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []).filter((word) => !["the","and","for","with","that","this","from","into","about","your","what","when","where","which","have","will","would","could","should"].includes(word)))];
@@ -170,7 +171,10 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           return { tab, score };
         }).sort((a, b) => b.score - a.score);
         const selected = ranked.filter((item) => item.score > 0).slice(0, 5);
-        const chosen = selected.length ? selected : ranked.filter((item) => item.tab.active).slice(0, 1);
+        const activeTab = ranked.find((item) => item.tab.active);
+        const chosen = (asksAboutPage || wantsCurrentTabHighlights) && activeTab
+          ? [activeTab, ...selected.filter((item) => item.tab.id !== activeTab.tab.id)].slice(0, 5)
+          : selected.length ? selected : activeTab ? [activeTab] : [];
         if (chosen.length) {
           const scanned = await invoke<{contexts?: {title?: string; url?: string; text?: string; active?: boolean}[]; capturedCount?: number; skippedCount?: number; skipped?: {title?: string; permissionRequired?: string; error?: string}[]; error?: string}>("request_browser_action", {
             action: "scan_tabs", clientId: browserClientId, tabIds: chosen.map((item) => item.tab.id), goal: last,
@@ -178,6 +182,8 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           if (scanned.error) throw new Error(scanned.error);
           const pages = scanned.contexts ?? [];
           if (pages.length) {
+            const activePage = pages.find((page) => page.active);
+            if (activePage) activePageContext = "[ACTIVE PAGE FOR HIGHLIGHTING]\\nTitle: " + (activePage.title || "Untitled page") + "\\nURL: " + (activePage.url || "") + "\\nPAGE CONTENT:\\n" + (activePage.text || "");
             liveBrowserContext = pages.map((page, index) =>
               "[BROWSER SOURCE " + (index + 1) + "]\nTitle: " + (page.title || "Untitled page") +
               "\nURL: " + (page.url || "") + (page.active ? "\nThis is the active tab." : "") +
@@ -234,7 +240,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           let highlightGoal = last + "\n" + content;
           if (liveBrowserContext) {
             try {
-              const passages = await selectHighlightPassages({ provider: s.provider, model: s.model, customEndpoint: s.customEndpoint, request: last, pageContext: liveBrowserContext, signal: ac.signal });
+              const passages = await selectHighlightPassages({ provider: s.provider, model: s.model, customEndpoint: s.customEndpoint, request: last, pageContext: activePageContext || liveBrowserContext, signal: ac.signal });
               if (passages.length) highlightGoal = "SCOUTERBIRD_HIGHLIGHT_V1\\n" + JSON.stringify({ request: last, passages });
               else toast.message("The AI found no exact passages; trying page relevance matching.");
             } catch {
