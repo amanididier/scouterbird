@@ -14,6 +14,8 @@ let pairingCount = 0;
 let tabDeliveryCount = 0;
 let contextDeliveryCount = 0;
 let commandPollCount = 0;
+let scanCommandAcknowledged = false;
+let lastCommandResult;
 let deliveredTabsPayload;
 const contextEvents = [];
 const contextWaiters = [];
@@ -52,9 +54,15 @@ const bridgeServer = createServer(async (req, res) => {
     if (waiter) waiter(payload); else contextEvents.push(payload);
     return;
   }
-  if (req.url === "/browser-command-result" && req.method === "POST") { res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, acknowledged: true })); return; }
+  if (req.url === "/browser-command-result" && req.method === "POST") {
+    const payload = JSON.parse(body || "{}");
+    lastCommandResult = payload.result;
+    scanCommandAcknowledged = true;
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, acknowledged: true }));
+    return;
+  }
   if (req.url === "/browser-command-poll" && req.method === "POST") {
-    const command = commandPollCount++ === 0 ? { id: "e2e-scan-all", action: "scan_tabs", goal: "" } : null;
+    const command = scanCommandAcknowledged ? null : { id: "e2e-scan-all", action: "scan_tabs", goal: "" };
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, sessionId: "e2e-session", command }));
     return;
   }
@@ -104,7 +112,8 @@ try {
   ]);
   if (pairingCount < 1 || tabDeliveryCount < 1) throw new Error("Direct extension-to-desktop HTTP pairing or authenticated delivery failed.");
   if (!deliveredTabsPayload.tabs.some(tab => tab.url === "http://127.0.0.1:17382/" && tab.active)) throw new Error("The authenticated browser snapshot did not include the active test tab and its URL.");
-  const scannedContext = await Promise.race([nextContextDelivery(), new Promise((_, reject) => setTimeout(() => reject(new Error("The desktop scan_tabs command did not capture the open webpage.")), 10000))]);
+  await serviceWorker.evaluate(async () => { await pollDesktopCommands(); });
+  const scannedContext = await Promise.race([nextContextDelivery(), new Promise((_, reject) => setTimeout(() => reject(new Error("The desktop scan_tabs command did not capture the open webpage. Polls: " + commandPollCount + "; command result: " + JSON.stringify(lastCommandResult) + "; context events: " + contextDeliveryCount)), 10000))]);
   if (!scannedContext.tabs?.some(tab => tab.url === "http://127.0.0.1:17382/" && String(tab.text || "").includes("Extension integration test"))) throw new Error("The all-tabs scan did not deliver the page contents and source URL.");
   // Content scripts run in Chrome's isolated world; verify injection through UI behavior below.
   // Keep the existing example.com document alive: page.setContent() navigates to
