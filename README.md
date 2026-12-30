@@ -16,7 +16,7 @@ Provider keys are stored separately in Windows Credential Manager (or the native
 
 Use **Ctrl + Space** to open the compact composer. The answer card appears only after you send a prompt and animates upward from the composer, with a 10 px gap. Demo mode remains available for interface testing and is always labelled as simulated.
 
-The Settings → About page checks GitHub Releases for a newer version. On Windows, choose **Download and install** to download the official release installer, verify its SHA-256 digest, close ScouterBird, and launch the installer from the app update flow. A published release must include a Windows `.exe` asset with a GitHub-provided SHA-256 digest.
+The Settings → About page checks GitHub Releases for a newer version. On Windows, choose **Download and install** to download the official release installer, verify its SHA-256 digest, close ScouterBird, and launch the installer from the app update flow. When a desktop version is bumped and merged to `main`, the Windows workflow publishes a matching versioned GitHub release after the installer build succeeds. The release includes the Windows `.exe` asset and GitHub-provided SHA-256 digest required by the in-app updater.
 
 ## Browser companion
 
