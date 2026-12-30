@@ -109,11 +109,14 @@
     let items;
     if (Array.isArray(structured?.passages) && structured.passages.length) {
       const normalized = value => clean(value).toLocaleLowerCase();
-      const selected = structured.passages.map(clean).filter(Boolean);
+      const selected = structured.passages.map(value => {
+        if (typeof value === "string") return { text: clean(value), category: "key-idea" };
+        return { text: clean(value?.text), category: ["key-idea","evidence","definition","detail"].includes(value?.category) ? value.category : "key-idea" };
+      }).filter(value => value.text);
       items = candidates.map(element => {
         const text = clean(element.innerText), lower = normalized(text);
-        const matched = selected.find(quote => lower.includes(normalized(quote)) || normalized(quote).includes(lower));
-        return matched ? {element,text,score:100,quote:matched} : null;
+        const matched = selected.find(passage => lower.includes(normalized(passage.text)) || normalized(passage.text).includes(lower));
+        return matched ? {element,text,score:100,category:matched.category === "key-idea" ? "Key idea" : matched.category[0].toUpperCase() + matched.category.slice(1),categoryKey:matched.category,quote:matched.text} : null;
       }).filter(Boolean).slice(0,35);
       if (!items.length) items = candidates.map(element => ({element,text:clean(element.innerText),score:relevance(element.innerText,target)}))
         .filter(item => item.score > 0).sort((a,b) => b.score-a.score).slice(0,35);
@@ -123,10 +126,13 @@
     }
     items.forEach(item => {
       const passage = item.text.toLowerCase();
-      if (/\b(is defined as|refers to|means that|is the process of|can be defined)\b/.test(passage)) { item.category = "Definition"; item.categoryKey = "definition"; item.color = "blue"; }
-      else if (/\b(according to|study found|research shows|data show|percent|%|increased by|decreased by|compared with|results indicate)\b/.test(passage) || /\d+(\.\d+)?%/.test(passage)) { item.category = "Evidence"; item.categoryKey = "evidence"; item.color = "green"; }
-      else if (/\b(for example|such as|including|specifically|in particular|notably)\b/.test(passage)) { item.category = "Detail"; item.categoryKey = "detail"; item.color = "yellow"; }
-      else { item.category = "Key idea"; item.categoryKey = "key-idea"; item.color = "blue"; }
+      if (!item.categoryKey) {
+        if (/\b(is defined as|refers to|means that|is the process of|can be defined)\b/.test(passage)) { item.category = "Definition"; item.categoryKey = "definition"; }
+        else if (/\b(according to|study found|research shows|data show|percent|%|increased by|decreased by|compared with|results indicate)\b/.test(passage) || /\d+(\.\d+)?%/.test(passage)) { item.category = "Evidence"; item.categoryKey = "evidence"; }
+        else if (/\b(for example|such as|including|specifically|in particular|notably)\b/.test(passage)) { item.category = "Detail"; item.categoryKey = "detail"; }
+        else { item.category = "Key idea"; item.categoryKey = "key-idea"; }
+      }
+      item.color = item.categoryKey === "definition" ? "purple" : item.categoryKey === "evidence" ? "green" : item.categoryKey === "detail" ? "yellow" : "blue";
       const walker = document.createTreeWalker(item.element, NodeFilter.SHOW_TEXT, {
         acceptNode(node) {
           if (!node.nodeValue?.trim() || node.parentElement?.closest("script,style,noscript,textarea,input,button,select,[contenteditable=true],mark[data-scout-bird]")) return NodeFilter.FILTER_REJECT;
