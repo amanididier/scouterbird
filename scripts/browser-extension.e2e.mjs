@@ -43,7 +43,15 @@ const bridgeServer = createServer(async (req, res) => {
     const payload = JSON.parse(body || "{}");
     if (!Array.isArray(payload.tabs) || !payload.eventId) { res.writeHead(400, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: false, error: "Invalid tab event" })); return; }
     deliveredTabsPayload = payload;
-    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, acknowledged: true })); tabDeliveryCount++; resolveBridgeDelivery(); return;
+    // Keep the initial tab snapshot in flight long enough for the desktop scan
+    // command to enqueue page content concurrently. This exercises the outbox
+    // race where a new event arrives after a flush has taken its first snapshot.
+    setTimeout(() => {
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, acknowledged: true }));
+      tabDeliveryCount++;
+      resolveBridgeDelivery();
+    }, 1800);
+    return;
   }
   if (req.url === "/browser-context" && req.method === "POST") {
     const payload = JSON.parse(body || "{}");
