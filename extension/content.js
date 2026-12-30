@@ -113,11 +113,11 @@
         if (typeof value === "string") return { text: clean(value), category: "key-idea" };
         return { text: clean(value?.text), category: ["key-idea","evidence","definition","detail"].includes(value?.category) ? value.category : "key-idea" };
       }).filter(value => value.text);
-      items = candidates.map(element => {
+      items = candidates.flatMap(element => {
         const text = clean(element.innerText), lower = normalized(text);
-        const matched = selected.find(passage => lower.includes(normalized(passage.text)) || normalized(passage.text).includes(lower));
-        return matched ? {element,text,score:100,category:matched.category === "key-idea" ? "Key idea" : matched.category[0].toUpperCase() + matched.category.slice(1),categoryKey:matched.category,quote:matched.text} : null;
-      }).filter(Boolean).slice(0,35);
+        return selected.filter(passage => lower.includes(normalized(passage.text)) || normalized(passage.text).includes(lower))
+          .map(matched => ({element,text,score:100,category:matched.category === "key-idea" ? "Key idea" : matched.category[0].toUpperCase() + matched.category.slice(1),categoryKey:matched.category,quote:matched.text}));
+      }).slice(0,35);
       if (!items.length) items = candidates.map(element => ({element,text:clean(element.innerText),score:relevance(element.innerText,target)}))
         .filter(item => item.score > 0).sort((a,b) => b.score-a.score).slice(0,35);
     } else {
