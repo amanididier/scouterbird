@@ -18,7 +18,9 @@ The toolbar icon is intentionally informational only. There is no popup, side pa
 - The floating vertical reading rail navigates highlighted passages and can clear them.
 - Selecting text exposes a compact action pill with **Copy** and **Send to ScouterBird**. Sent text includes its source page title and URL.
 - The extension keeps open-tab metadata locally and sends it to the desktop through the authenticated loopback HTTP bridge.
+- When you send a desktop question, ScouterBird ranks open tab titles and URLs against your prompt, then reads up to five relevant permitted pages before calling the AI. Captured text is returned in the same request, so the model receives page content before it answers.
 - From the desktop composer, open **Browser context** to refresh tabs, use the active tab, capture one page, or choose **Capture all readable tabs** to read up to 40 permitted tabs into your next AI question.
+- **Shift + H** reuses the latest research goal when applying reading highlights. AI-selected passages use distinct colours for key ideas, evidence, definitions, and details when the selected provider supports AI passage selection.
 - Page content is captured only after you explicitly request it. Site access must be granted in the extension settings for each website you want ScouterBird to read.
 - Website access is permission-gated. Grant access only to sites you want ScouterBird to read.
 
