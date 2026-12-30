@@ -453,7 +453,7 @@ function TestingTab() {
 }
 
 function UpdateCheck() {
-  const [current, setCurrent] = useState("0.2.3");
+  const [current, setCurrent] = useState("0.2.4");
   const [latest, setLatest] = useState<{ tag_name: string; html_url: string; name?: string; assets?: { name: string; browser_download_url: string; digest?: string | null }[] } | null>(null);
   const [status, setStatus] = useState("Checking for updates…");
   const [installing, setInstalling] = useState(false);
@@ -462,7 +462,7 @@ function UpdateCheck() {
   const check = useCallback(async () => {
     setStatus("Checking for updates…");
     try {
-      const currentVersion = isTauri() ? await getVersion() : "0.2.3";
+      const currentVersion = isTauri() ? await getVersion() : "0.2.4";
       setCurrent(currentVersion);
       const response = await fetch("https://api.github.com/repos/amanididier/scouterbird/releases/latest", {
         headers: { Accept: "application/vnd.github+json" },
