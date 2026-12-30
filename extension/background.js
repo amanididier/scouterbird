@@ -203,7 +203,12 @@ async function pollDesktopCommands(){
 async function enqueue(payload){
   const id=crypto.randomUUID(),now=Date.now();
   await mutateOutbox(outbox=>[...outbox,{id,payload,createdAt:now,attempts:0,nextAttemptAt:now}]);
-  void flushOutbox();
+  // If a flush is already running, it may have taken its snapshot before this
+  // event was enqueued. Run a second pass after that flush settles so the new
+  // event is not stranded until the next alarm or browser lifecycle event.
+  void flushOutbox().then(()=>{
+    if(flushInProgress===null)void flushOutbox();
+  }).catch(()=>{});
   return id;
 }
 
