@@ -100,6 +100,7 @@ impl BrowserBridgeState {
         let id = command.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
         let action = command.get("action").cloned().unwrap_or(serde_json::Value::Null);
         let tab_id = command.get("tabId").cloned().unwrap_or(serde_json::Value::Null);
+        let tab_ids = command.get("tabIds").cloned().unwrap_or(serde_json::Value::Null);
         let goal = command.get("goal").cloned().unwrap_or(serde_json::Value::Null);
         let attempts = command.get("attempts").and_then(|v| v.as_u64()).unwrap_or(0) + 1;
         if let Some(object) = command.as_object_mut() {
@@ -108,7 +109,7 @@ impl BrowserBridgeState {
             object.insert("leaseOwner".into(), serde_json::json!(client_id));
         }
         self.persist(&data)?;
-        Ok(Some(serde_json::json!({"id":id,"action":action,"tabId":tab_id,"goal":goal,"attempt":attempts})))
+        Ok(Some(serde_json::json!({"id":id,"action":action,"tabId":tab_id,"tabIds":tab_ids,"goal":goal,"attempt":attempts})))
     }
 
     fn complete(&self, id: &str, result: serde_json::Value) -> Result<bool, String> {
@@ -474,17 +475,18 @@ fn request_browser_action(
     state: tauri::State<'_, BrowserBridgeState>,
     action: String,
     tab_id: Option<i64>,
+    tab_ids: Option<Vec<i64>>,
     client_id: Option<String>,
     goal: Option<String>,
 ) -> Result<serde_json::Value, String> {
-    let allowed = ["list_tabs", "get_active_tab", "get_selected_tab", "capture_active_tab", "capture_selected_tab", "highlight_active_tab", "highlight_selected_tab"];
+    let allowed = ["list_tabs", "scan_tabs", "get_active_tab", "get_selected_tab", "capture_active_tab", "capture_selected_tab", "highlight_active_tab", "highlight_selected_tab"];
     if !allowed.contains(&action.as_str()) { return Err("Unsupported browser action.".into()); }
     let needs_selected = action.ends_with("selected_tab");
     if needs_selected && tab_id.is_none() { return Err("Choose a browser tab first.".into()); }
     if !needs_selected && tab_id.is_some() { return Err("An active-tab request must not include a tab ID.".into()); }
     let client_id = if action == "list_tabs" { client_id.filter(|value| !value.is_empty() && value.len() <= 100) } else { Some(client_id.filter(|value| !value.is_empty() && value.len() <= 100).ok_or("The desktop has not received a browser client ID yet. Check that the ScouterBird extension service worker is running and can reach the local HTTP bridge at 127.0.0.1:17381.")?) };
     let id = uuid::Uuid::new_v4().to_string();
-    state.enqueue(serde_json::json!({"id":id,"action":action,"tabId":tab_id,"goal":goal,"targetClientId":client_id,"createdAt":now_millis(),"attempts":0,"leaseUntil":0}))?;
+    state.enqueue(serde_json::json!({"id":id,"action":action,"tabId":tab_id,"tabIds":tab_ids,"goal":goal,"targetClientId":client_id,"createdAt":now_millis(),"attempts":0,"leaseUntil":0}))?;
     state.wait_for_result(&id, Duration::from_secs(35))
 }
 
