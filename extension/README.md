@@ -8,8 +8,7 @@ The Chrome and Microsoft Edge extension keeps a live index of your open HTTP/HTT
 2. Extract the ZIP file.
 3. Open `chrome://extensions` (or `edge://extensions`).
 4. Enable **Developer mode**, choose **Load unpacked**, and select the extracted folder containing `manifest.json`.
-5. Open the ScouterBird desktop app at least once. It registers the native messaging host with Chrome and creates a random bridge credential in the operating system credential vault.
-6. If Chrome was already running during the first desktop launch, restart Chrome once so it discovers the newly registered native messaging host.
+5. Open ScouterBird desktop. It starts a loopback-only HTTP bridge and pairs with the extension using a per-install credential stored in the operating-system credential vault.
 
 The toolbar icon is intentionally informational only. There is no popup, side panel, chat surface, or extension tab.
 
@@ -17,19 +16,19 @@ The toolbar icon is intentionally informational only. There is no popup, side pa
 
 - **Shift + H** applies the existing multi-colour reading highlights.
 - The floating vertical reading rail navigates highlighted passages and can clear them.
-- Selecting text exposes the compact Copy action.
-- The extension keeps open-tab metadata locally and sends it to the desktop through Chrome Native Messaging.
-- From the desktop composer, open **Browser context** to request the active tab, choose a specific open tab, or explicitly capture a page. Page capture requires site access to have been granted in the extension settings.
-- Page content is captured only after you explicitly request a scan from the ScouterBird desktop app or use the selection context action.
+- Selecting text exposes a compact action pill with **Copy** and **Send to ScouterBird**. Sent text includes its source page title and URL.
+- The extension keeps open-tab metadata locally and sends it to the desktop through the authenticated loopback HTTP bridge.
+- From the desktop composer, open **Browser context** to refresh tabs, use the active tab, capture one page, or choose **Capture all readable tabs** to read up to 40 permitted tabs into your next AI question.
+- Page content is captured only after you explicitly request it. Site access must be granted in the extension settings for each website you want ScouterBird to read.
 - Website access is permission-gated. Grant access only to sites you want ScouterBird to read.
 
 Browser-internal pages such as `chrome://`, browser settings, and some protected pages cannot be read by extensions.
 
 ## Authenticated desktop bridge
 
-The extension never makes direct HTTP requests to the desktop's localhost endpoint. It connects to the registered `app.scouterbird.browser` Native Messaging host. Chrome and Edge verify the extension identity against their native host manifest. The native host obtains a separate random credential from the operating system credential vault and presents it to the desktop's loopback-only bridge.
+The desktop owns a local HTTP bridge at `127.0.0.1:17381`. The extension pairs through an extension-origin-checked endpoint, stores the returned random credential in extension storage, and sends authenticated requests directly to the loopback bridge. The desktop stores the per-install credential in the operating-system credential vault.
 
-The desktop rejects requests without that credential. The credential is not exposed to page scripts, extension content scripts, or website origins. The loopback listener binds only to `127.0.0.1`.
+The desktop rejects requests without that credential. The credential is not exposed to page scripts or website origins. The loopback listener binds only to `127.0.0.1`.
 
 This protects the bridge from ordinary websites and unrelated browser origins. It is not intended to defend against malware already running as the same operating-system user, which may be able to invoke that user's credential vault.
 
