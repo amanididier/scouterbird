@@ -176,7 +176,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           ? [activeTab, ...selected.filter((item) => item.tab.id !== activeTab.tab.id)].slice(0, 5)
           : selected.length ? selected : activeTab ? [activeTab] : [];
         if (chosen.length) {
-          const scanned = await invoke<{contexts?: {title?: string; url?: string; text?: string; active?: boolean}[]; capturedCount?: number; skippedCount?: number; skipped?: {title?: string; permissionRequired?: string; error?: string}[]; error?: string}>("request_browser_action", {
+          const scanned = await invoke<{contexts?: {title?: string; url?: string; text?: string; active?: boolean}[]; capturedCount?: number; skippedCount?: number; contexts?: {title?: string; url?: string; text?: string; active?: boolean}[]; skipped?: {title?: string; permissionRequired?: string; error?: string}[]; error?: string}>("request_browser_action", {
             action: "scan_tabs", clientId: browserClientId, tabIds: chosen.map((item) => item.tab.id), goal: last,
           });
           if (scanned.error) throw new Error(scanned.error);
