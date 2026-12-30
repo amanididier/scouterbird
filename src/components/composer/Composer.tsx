@@ -266,7 +266,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     if (!browserClientId && action !== "list_tabs") { toast.error("No browser client has been identified yet. Run Test connection to discover the extension."); return; }
     setBrowserMenuOpen(false);
     try {
-      const result = await invoke<{ tabs?: BrowserTabItem[]; clientId?: string; tab?: BrowserTabItem; context?: { title?: string; url?: string; text?: string }; capturedCount?: number; skippedCount?: number; skipped?: Array<{ title?: string; url?: string; error?: string; permissionRequired?: string }>; error?: string; permissionRequired?: string }>("request_browser_action", { action, tabId, clientId: browserClientId, goal });
+      const result = await invoke<{ tabs?: BrowserTabItem[]; clientId?: string; tab?: BrowserTabItem; context?: { title?: string; url?: string; text?: string }; capturedCount?: number; skippedCount?: number; skipped?: Array<{ title?: string; url?: string; error?: string; permissionRequired?: string }>; error?: string; permissionRequired?: string }>("request_browser_action", { action, tabId, tabIds: null, clientId: browserClientId, goal });
       if (result.error) {
         if (result.permissionRequired) toast.error("Allow ScouterBird to access this site in your browser extension settings, then try again.");
         else toast.error(result.error);
