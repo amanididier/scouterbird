@@ -183,7 +183,11 @@
     if (event.shiftKey && event.key.toLowerCase() === "h" && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if (event.target?.matches?.("input,textarea,[contenteditable=true]")) return;
       event.preventDefault(); event.stopPropagation();
-      if (document.querySelector("mark[data-scout-bird]")) clearMarks(); else highlight(defaultGoal());
+      if (document.querySelector("mark[data-scout-bird]")) { clearMarks(); return; }
+      chrome.storage.local.get("scouterBirdLatestContext").then((stored) => {
+        const goal = String(stored.scouterBirdLatestContext?.goal || "").trim() || defaultGoal();
+        highlight(goal);
+      }).catch(() => highlight(defaultGoal()));
     }
   }, true);
 
