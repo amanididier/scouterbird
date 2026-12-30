@@ -58,6 +58,18 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
 
   // Global keyboard handling (in the desktop app the open shortcut is registered system-wide by Tauri).
   useEffect(() => {
+    if (!overlayWindow) return;
+    const dismissOutside = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest("[data-composer-panel], [data-composer-answer]")) return;
+      setComposerVisibility(false);
+    };
+    document.addEventListener("pointerdown", dismissOutside, true);
+    return () => document.removeEventListener("pointerdown", dismissOutside, true);
+  }, [overlayWindow]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = getState().settings;
       if (s.shortcutsPaused) return;
@@ -335,6 +347,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           {...anim}
           role="region"
           aria-label="ScouterBird composer"
+          data-composer-overlay={overlayWindow ? "true" : undefined}
           className={cn("fixed bottom-4 z-50 flex max-w-[calc(100vw-2rem)] flex-col justify-end gap-[10px]", align)}
           style={{ width: settings.composerWidth }}
         >
