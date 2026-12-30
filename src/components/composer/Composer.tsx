@@ -326,6 +326,11 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
         setCtx((current) => [...current.filter((item) => item.kind !== "browser-tab"), { id: uid(), label: tab.active ? "Active tab" : "Selected tab", text: summary, kind: "browser-tab" }]);
         toast.success(tab.active ? "Active tab added" : "Selected tab added");
       } else if (typeof result.capturedCount === "number") {
+        const pages = result.contexts ?? [];
+        if (pages.length) {
+          const pageContext = pages.map((page, index) => "SOURCE " + (index + 1) + ": " + (page.title || "Untitled page") + "\\nURL: " + (page.url || "") + "\\n" + (page.text || "")).join("\\n\\n--- NEXT SOURCE ---\\n\\n");
+          setCtx((current) => [...current.filter((item) => item.kind !== "browser"), { id: uid(), label: pages.length + " browser pages", text: pageContext, kind: "browser" }]);
+        }
         toast.success("Read " + result.capturedCount + " browser tab" + (result.capturedCount === 1 ? "" : "s") + " and added their contents to your next question.");
         if (result.skippedCount) toast.message(result.skippedCount + " tab(s) could not be read. Check site permissions for those websites.");
       } else if (result.context) {
