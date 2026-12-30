@@ -12,6 +12,17 @@ let context;
 const bridgeToken = "scouterbird-e2e-bridge-token-".padEnd(64, "x");
 let pairingCount = 0;
 let tabDeliveryCount = 0;
+let contextDeliveryCount = 0;
+let commandPollCount = 0;
+let scanCommandAcknowledged = false;
+let lastCommandResult;
+let deliveredTabsPayload;
+const contextEvents = [];
+const contextWaiters = [];
+const nextContextDelivery = () => new Promise(resolve => {
+  if (contextEvents.length) resolve(contextEvents.shift());
+  else contextWaiters.push(resolve);
+});
 let resolveBridgeDelivery;
 const bridgeDelivery = new Promise(resolve => { resolveBridgeDelivery = resolve; });
 const pageServer = createServer((_req, res) => { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><html><head><title>ScouterBird E2E</title></head><body><main><h1>Extension integration test</h1></main></body></html>"); });
@@ -31,9 +42,38 @@ const bridgeServer = createServer(async (req, res) => {
   if (req.url === "/browser-tabs" && req.method === "POST") {
     const payload = JSON.parse(body || "{}");
     if (!Array.isArray(payload.tabs) || !payload.eventId) { res.writeHead(400, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: false, error: "Invalid tab event" })); return; }
-    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, acknowledged: true })); tabDeliveryCount++; resolveBridgeDelivery(); return;
+    deliveredTabsPayload = payload;
+    // Keep the initial tab snapshot in flight long enough for the desktop scan
+    // command to enqueue page content concurrently. This exercises the outbox
+    // race where a new event arrives after a flush has taken its first snapshot.
+    setTimeout(() => {
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, acknowledged: true }));
+      tabDeliveryCount++;
+      resolveBridgeDelivery();
+    }, 1800);
+    return;
   }
-  if (req.url === "/browser-command-poll" && req.method === "POST") { res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, sessionId: "e2e-session", command: null })); return; }
+  if (req.url === "/browser-context" && req.method === "POST") {
+    const payload = JSON.parse(body || "{}");
+    if (!Array.isArray(payload.tabs) || !payload.eventId) { res.writeHead(400, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: false, error: "Invalid browser context event" })); return; }
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, acknowledged: true }));
+    contextDeliveryCount++;
+    const waiter = contextWaiters.shift();
+    if (waiter) waiter(payload); else contextEvents.push(payload);
+    return;
+  }
+  if (req.url === "/browser-command-result" && req.method === "POST") {
+    const payload = JSON.parse(body || "{}");
+    lastCommandResult = payload.result;
+    scanCommandAcknowledged = true;
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, acknowledged: true }));
+    return;
+  }
+  if (req.url === "/browser-command-poll" && req.method === "POST") {
+    const command = scanCommandAcknowledged ? null : { id: "e2e-scan-all", action: "scan_tabs", goal: "" };
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, sessionId: "e2e-session", command }));
+    return;
+  }
   res.writeHead(404, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: false, error: "Not found" }));
 });
 try {
@@ -69,13 +109,20 @@ try {
   // Ask the extension to run its public recovery handshake. This exercises the
   // same production pairing + initial tab snapshot path without relying on
   // browser lifecycle timing for onInstalled/onStartup events.
-  const reconnect = await serviceWorker.evaluate(() => chrome.runtime.sendMessage({ type: "SB_CONNECT_BRIDGE" }));
+  const reconnect = await serviceWorker.evaluate(async () => {
+    try { await recover(); return { ok: true }; }
+    catch (error) { return { ok: false, error: String(error) }; }
+  });
   if (!reconnect?.ok) throw new Error(`Extension bridge recovery failed: ${reconnect?.error || "unknown error"}`);
   await Promise.race([
     bridgeDelivery,
     new Promise((_, reject) => setTimeout(() => reject(new Error(`Extension recovery completed but no authenticated tab snapshot arrived (pairings: ${pairingCount}, deliveries: ${tabDeliveryCount}).`)), 12000))
   ]);
   if (pairingCount < 1 || tabDeliveryCount < 1) throw new Error("Direct extension-to-desktop HTTP pairing or authenticated delivery failed.");
+  if (!deliveredTabsPayload.tabs.some(tab => tab.url === "http://127.0.0.1:17382/" && tab.active)) throw new Error("The authenticated browser snapshot did not include the active test tab and its URL.");
+  await serviceWorker.evaluate(async () => { await pollDesktopCommands(); });
+  const scannedContext = await Promise.race([nextContextDelivery(), new Promise((_, reject) => setTimeout(() => reject(new Error("The desktop scan_tabs command did not capture the open webpage. Polls: " + commandPollCount + "; command result: " + JSON.stringify(lastCommandResult) + "; context events: " + contextDeliveryCount)), 10000))]);
+  if (!scannedContext.tabs?.some(tab => tab.url === "http://127.0.0.1:17382/" && String(tab.text || "").includes("Extension integration test"))) throw new Error("The all-tabs scan did not deliver the page contents and source URL.");
   // Content scripts run in Chrome's isolated world; verify injection through UI behavior below.
   // Keep the existing example.com document alive: page.setContent() navigates to
   // about:blank and discards the extension content script we just injected.
@@ -123,7 +170,15 @@ try {
   await page.waitForSelector("#scout-bird-selection button", { timeout: 5000 });
   const copyLabel = await page.locator("#scout-bird-selection button").first().innerText();
   if (copyLabel !== "Copy") throw new Error("Selection action pill did not expose the Copy action.");
-  console.log("PASS: Chromium loaded the unpacked MV3 extension; Shift+H and desktop messaging highlight page passages, the reading rail clears, and selection exposes Copy.");
+  await page.locator("#scout-bird-selection button", { hasText: "Send to ScouterBird" }).click();
+  const selectionPayload = await Promise.race([
+    nextContextDelivery(),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("Selected text was not delivered to the desktop bridge.")), 8000))
+  ]);
+  const deliveredSelection = selectionPayload.tabs?.[0]?.selection || selectionPayload.tabs?.[0]?.text || "";
+  if (!deliveredSelection || !selectionPayload.tabs?.[0]?.url?.startsWith("http://127.0.0.1:17382")) throw new Error("The selected passage did not arrive with its source URL.");
+  if (contextDeliveryCount < 2) throw new Error("The scanned page and selected passage were not both acknowledged by the desktop bridge.");
+  console.log("PASS: Chromium paired with the desktop bridge, delivered active-tab metadata, scanned all readable tabs, highlighted and cleared page passages, and sent selected text with its source URL.");
 } finally {
   if (context) await context.close();
   if (pageServer.listening) await new Promise(resolve => pageServer.close(resolve));

@@ -266,7 +266,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     if (!browserClientId && action !== "list_tabs") { toast.error("No browser client has been identified yet. Run Test connection to discover the extension."); return; }
     setBrowserMenuOpen(false);
     try {
-      const result = await invoke<{ tabs?: BrowserTabItem[]; clientId?: string; tab?: BrowserTabItem; context?: { title?: string; url?: string; text?: string }; error?: string; permissionRequired?: string }>("request_browser_action", { action, tabId, clientId: browserClientId, goal });
+      const result = await invoke<{ tabs?: BrowserTabItem[]; clientId?: string; tab?: BrowserTabItem; context?: { title?: string; url?: string; text?: string }; capturedCount?: number; skippedCount?: number; skipped?: Array<{ title?: string; url?: string; error?: string; permissionRequired?: string }>; error?: string; permissionRequired?: string }>("request_browser_action", { action, tabId, tabIds: null, clientId: browserClientId, goal });
       if (result.error) {
         if (result.permissionRequired) toast.error("Allow ScouterBird to access this site in your browser extension settings, then try again.");
         else toast.error(result.error);
@@ -282,6 +282,9 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
         const summary = "Selected browser tab:\n" + (tab.title || "Untitled tab") + "\n" + (tab.url || "");
         setCtx((current) => [...current.filter((item) => item.kind !== "browser-tab"), { id: uid(), label: tab.active ? "Active tab" : "Selected tab", text: summary, kind: "browser-tab" }]);
         toast.success(tab.active ? "Active tab added" : "Selected tab added");
+      } else if (typeof result.capturedCount === "number") {
+        toast.success("Read " + result.capturedCount + " browser tab" + (result.capturedCount === 1 ? "" : "s") + " and added their contents to your next question.");
+        if (result.skippedCount) toast.message(result.skippedCount + " tab(s) could not be read. Check site permissions for those websites.");
       } else if (result.context) {
         const page = result.context;
         const pageText = "SOURCE: " + (page.title || "Browser page") + "\nURL: " + (page.url || "") + "\n" + (page.text || "");
@@ -364,6 +367,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
                   <button className="chip-btn rounded-lg border border-border px-2.5 py-1.5" onClick={() => void requestBrowserAction("list_tabs")}>Test connection / Refresh tabs</button>
                   <button className="chip-btn rounded-lg border border-border px-2.5 py-1.5" onClick={() => void requestBrowserAction("get_active_tab")}>Use active tab</button>
                   <button className="chip-btn rounded-lg border border-border px-2.5 py-1.5" onClick={() => void requestBrowserAction("capture_active_tab")}>Capture active page</button>
+                  <button className="chip-btn rounded-lg border border-border px-2.5 py-1.5" onClick={() => void requestBrowserAction("scan_tabs", undefined, "")}>Capture all readable tabs</button>
                 </div>
                 <div className="max-h-40 space-y-1 overflow-y-auto">
                   {browserTabs.length ? browserTabs.map((tab) => (

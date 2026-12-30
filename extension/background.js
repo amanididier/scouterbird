@@ -110,6 +110,12 @@ async function executeDesktopCommand(command){
     const clientId=await ensureCommandClientId();
     return{tabs:tabs.filter(readableTab).map(tab=>({id:tab.id,windowId:tab.windowId,title:tab.title||tab.url||"Untitled tab",url:tab.url,favIconUrl:tab.favIconUrl||"",active:Boolean(tab.active),pinned:Boolean(tab.pinned)})),clientId};
   }
+  if(action==="scan_tabs"){
+    const available=await chrome.tabs.query({});
+    const tabIds=Array.isArray(command.tabIds)?command.tabIds:available.filter(readableTab).map(tab=>tab.id);
+    const result=await scanTabs(tabIds,String(command.goal||""));
+    return{capturedCount:result.captured.length,skippedCount:result.skipped.length,skipped:result.skipped.map(({title,url,error,permissionRequired})=>({title,url,error,permissionRequired})),queued:result.queued};
+  }
   let tab=null;
   if(action==="get_active_tab"||action==="capture_active_tab"||action==="highlight_active_tab"){
     tab=(await chrome.tabs.query({active:true,lastFocusedWindow:true}))[0]||null;
@@ -197,7 +203,12 @@ async function pollDesktopCommands(){
 async function enqueue(payload){
   const id=crypto.randomUUID(),now=Date.now();
   await mutateOutbox(outbox=>[...outbox,{id,payload,createdAt:now,attempts:0,nextAttemptAt:now}]);
-  void flushOutbox();
+  // If a flush is already running, it may have taken its snapshot before this
+  // event was enqueued. Run a second pass after that flush settles so the new
+  // event is not stranded until the next alarm or browser lifecycle event.
+  void flushOutbox().then(()=>{
+    if(flushInProgress===null)void flushOutbox();
+  }).catch(()=>{});
   return id;
 }
 
@@ -293,6 +304,13 @@ async function scanTabs(tabIds,goal){
 }
 
 chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
+  if(message?.type==="SB_CAPTURE_SELECTION"){
+    const text=String(message.text||"").trim().slice(0,20000);
+    if(!text){sendResponse({ok:false,error:"No selected text"});return false;}
+    const payload={goal:"Selected passage from browser",tabs:[{title:String(message.title||"").slice(0,500),url:String(message.url||"").slice(0,2000),text,selection:text,active:true}],source:"selection-pill",createdAt:new Date().toISOString()};
+    chrome.storage.local.set({[CONTEXT_KEY]:payload}).then(()=>enqueue({kind:"context",data:payload})).then(id=>sendResponse({ok:true,id})).catch(error=>sendResponse({ok:false,error:String(error)}));
+    return true;
+  }
   if(message?.type==="SB_GET_TABS"){syncOpenTabs().then(tabs=>sendResponse({tabs})).catch(error=>sendResponse({error:String(error)}));return true;}
   if(message?.type==="SB_SCAN_TABS"){scanTabs(message.tabIds,String(message.goal||"")).then(sendResponse).catch(error=>sendResponse({error:String(error)}));return true;}
   if(message?.type==="SB_GET_LATEST_CONTEXT"){chrome.storage.local.get(CONTEXT_KEY).then(result=>sendResponse({payload:result[CONTEXT_KEY]||null}));return true;}
