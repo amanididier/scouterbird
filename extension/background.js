@@ -110,6 +110,12 @@ async function executeDesktopCommand(command){
     const clientId=await ensureCommandClientId();
     return{tabs:tabs.filter(readableTab).map(tab=>({id:tab.id,windowId:tab.windowId,title:tab.title||tab.url||"Untitled tab",url:tab.url,favIconUrl:tab.favIconUrl||"",active:Boolean(tab.active),pinned:Boolean(tab.pinned)})),clientId};
   }
+  if(action==="scan_tabs"){
+    const available=await chrome.tabs.query({});
+    const tabIds=Array.isArray(command.tabIds)?command.tabIds:available.filter(readableTab).map(tab=>tab.id);
+    const result=await scanTabs(tabIds,String(command.goal||""));
+    return{capturedCount:result.captured.length,skippedCount:result.skipped.length,skipped:result.skipped.map(({title,url,error,permissionRequired})=>({title,url,error,permissionRequired})),queued:result.queued};
+  }
   let tab=null;
   if(action==="get_active_tab"||action==="capture_active_tab"||action==="highlight_active_tab"){
     tab=(await chrome.tabs.query({active:true,lastFocusedWindow:true}))[0]||null;
