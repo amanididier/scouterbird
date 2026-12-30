@@ -183,7 +183,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           const pages = scanned.contexts ?? [];
           if (pages.length) {
             const activePage = pages.find((page) => page.active);
-            if (activePage) activePageContext = "[ACTIVE PAGE FOR HIGHLIGHTING]\\nTitle: " + (activePage.title || "Untitled page") + "\\nURL: " + (activePage.url || "") + "\\nPAGE CONTENT:\\n" + (activePage.text || "");
+            if (activePage) activePageContext = "[ACTIVE PAGE FOR HIGHLIGHTING]\nTitle: " + (activePage.title || "Untitled page") + "\nURL: " + (activePage.url || "") + "\nPAGE CONTENT:\n" + (activePage.text || "");
             liveBrowserContext = pages.map((page, index) =>
               "[BROWSER SOURCE " + (index + 1) + "]\nTitle: " + (page.title || "Untitled page") +
               "\nURL: " + (page.url || "") + (page.active ? "\nThis is the active tab." : "") +
