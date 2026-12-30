@@ -140,7 +140,31 @@
         }
       });
       const nodes=[]; while(walker.nextNode()) nodes.push(walker.currentNode);
-      nodes.forEach(node => { const mark=document.createElement("mark"); mark.dataset.scoutBird="1"; mark.style.backgroundColor=COLORS[item.color]; node.parentNode?.replaceChild(mark,node); mark.appendChild(node); });
+      const quote = typeof item.quote === "string" ? item.quote.trim() : "";
+      const fullText = nodes.map(node => node.nodeValue || "").join("");
+      const start = quote ? fullText.toLocaleLowerCase().indexOf(quote.toLocaleLowerCase()) : -1;
+      if (start >= 0) {
+        function locate(offset) {
+          let remaining = offset;
+          for (const node of nodes) {
+            const length = node.nodeValue?.length || 0;
+            if (remaining <= length) return { node, offset: remaining };
+            remaining -= length;
+          }
+          const last = nodes[nodes.length - 1];
+          return last ? { node: last, offset: last.nodeValue?.length || 0 } : null;
+        }
+        const from = locate(start), to = locate(start + quote.length);
+        if (from && to) {
+          const range = document.createRange();
+          range.setStart(from.node, from.offset); range.setEnd(to.node, to.offset);
+          const mark = document.createElement("mark");
+          mark.dataset.scoutBird = "1"; mark.style.backgroundColor = COLORS[item.color];
+          mark.append(range.extractContents()); range.insertNode(mark);
+        }
+      } else {
+        nodes.forEach(node => { const mark=document.createElement("mark"); mark.dataset.scoutBird="1"; mark.style.backgroundColor=COLORS[item.color]; node.parentNode?.replaceChild(mark,node); mark.appendChild(node); });
+      }
     });
     if (items.length) showRail(items);
     return items;
