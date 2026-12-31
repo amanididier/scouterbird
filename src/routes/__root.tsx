@@ -49,7 +49,7 @@ function RootComponent() {
   const overlay = new URLSearchParams(searchStr).get("overlay") === "1";
   if (overlay) return <QueryClientProvider client={queryClient}>
     <ThemeSync overlay />
-    <div data-composer-overlay="true" className="min-h-screen bg-transparent px-3 py-3"><Composer forceOpen /></div>
+    <div data-composer-overlay="true" className="h-screen w-screen overflow-hidden bg-transparent p-0 pointer-events-none"><Composer forceOpen /></div>
     <Toaster position="top-center" />
   </QueryClientProvider>;
   return <QueryClientProvider client={queryClient}>
