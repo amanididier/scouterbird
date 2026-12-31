@@ -203,15 +203,26 @@ async function pollDesktopCommands(){
 async function enqueue(payload){
   const id=crypto.randomUUID(),now=Date.now();
   await mutateOutbox(outbox=>[...outbox,{id,payload,createdAt:now,attempts:0,nextAttemptAt:now}]);
-  // A flush already in progress may have taken its snapshot before this event
-  // was queued. Wait for it, then run another pass so this event is not left
-  // waiting for the next alarm or browser lifecycle event.
-  await flushOutbox();
-  if(flushInProgress===null)await flushOutbox();
+  // Keep ordinary recovery and tab-sync events non-blocking. A desktop may
+  // be temporarily unavailable; the durable outbox and alarm retry them.
+  void flushOutbox().then(()=>{
+    if(flushInProgress===null)void flushOutbox();
+  }).catch(()=>{});
+  return id;
+}
+
+async function enqueueAndWait(payload,timeoutMs=12000){
+  const id=await enqueue(payload),deadline=Date.now()+timeoutMs;
+  while(Date.now()<deadline){
+    const stored=await chrome.storage.local.get(OUTBOX_KEY);
+    const pending=Array.isArray(stored[OUTBOX_KEY])?stored[OUTBOX_KEY].find(item=>item.id===id):null;
+    if(!pending)return id;
+    await flushOutbox().catch(()=>{});
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
   const stored=await chrome.storage.local.get(OUTBOX_KEY);
   const pending=Array.isArray(stored[OUTBOX_KEY])?stored[OUTBOX_KEY].find(item=>item.id===id):null;
-  if(pending)throw new Error(pending.lastError||"ScouterBird could not deliver this browser event to the desktop yet. It remains queued for retry.");
-  return id;
+  throw new Error(pending?.lastError||"ScouterBird could not deliver this browser event to the desktop yet. It remains queued for retry.");
 }
 
 async function flushOutbox(){
@@ -310,7 +321,7 @@ chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
     const text=String(message.text||"").trim().slice(0,20000);
     if(!text){sendResponse({ok:false,error:"No selected text"});return false;}
     const payload={goal:"Selected passage from browser",tabs:[{title:String(message.title||"").slice(0,500),url:String(message.url||"").slice(0,2000),text,selection:text,active:true}],source:"selection-pill",createdAt:new Date().toISOString()};
-    chrome.storage.local.set({[CONTEXT_KEY]:payload}).then(()=>enqueue({kind:"context",data:payload})).then(id=>sendResponse({ok:true,id})).catch(error=>sendResponse({ok:false,error:String(error)}));
+    chrome.storage.local.set({[CONTEXT_KEY]:payload}).then(()=>enqueueAndWait({kind:"context",data:payload})).then(id=>sendResponse({ok:true,id})).catch(error=>sendResponse({ok:false,error:String(error)}));
     return true;
   }
   if(message?.type==="SB_GET_TABS"){syncOpenTabs().then(tabs=>sendResponse({tabs})).catch(error=>sendResponse({error:String(error)}));return true;}
