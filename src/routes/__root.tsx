@@ -48,7 +48,7 @@ function RootComponent() {
   const searchStr = useRouterState({ select: (state) => state.location.searchStr });
   const overlay = new URLSearchParams(searchStr).get("overlay") === "1";
   if (overlay) return <QueryClientProvider client={queryClient}>
-    <ThemeSync />
+    <ThemeSync overlay />
     <div data-composer-overlay="true" className="min-h-screen bg-transparent px-3 py-3"><Composer forceOpen /></div>
     <Toaster position="top-center" />
   </QueryClientProvider>;
@@ -76,9 +76,10 @@ function RootComponent() {
   </QueryClientProvider>;
 }
 
-function ThemeSync() {
+function ThemeSync({ overlay = false }: { overlay?: boolean }) {
   const theme = useStore((s) => s.settings.theme);
   useEffect(() => {
+    if (overlay) { document.documentElement.classList.add("dark"); return; }
     if (isTauri()) {
       const settings = getState().settings;
       void invoke("configure_global_shortcut", {
@@ -89,6 +90,6 @@ function ThemeSync() {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && mq.matches));
     apply(); mq.addEventListener("change", apply); return () => mq.removeEventListener("change", apply);
-  }, [theme]);
+  }, [theme, overlay]);
   return null;
 }
