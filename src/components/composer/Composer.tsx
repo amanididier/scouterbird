@@ -13,8 +13,8 @@ import { streamDemo } from "@/lib/demo";
 import { selectHighlightPassages, streamAI } from "@/lib/ai";
 
 type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" | "browser" | "tab-list" | "browser-tab" };
-type BrowserContextPayload = { goal?: string; tabs?: { title?: string; url?: string; text?: string; pageText?: string }[]; createdAt?: string };
-type BrowserTabItem = { id: number; title?: string; url?: string; active?: boolean; pinned?: boolean; windowId?: number };
+type BrowserContextPayload = { goal?: string; tabs?: { title?: string; url?: string; text?: string; pageText?: string; appearance?: "light" | "dark" | null }[]; createdAt?: string };
+type BrowserTabItem = { id: number; title?: string; url?: string; active?: boolean; pinned?: boolean; windowId?: number; appearance?: "light" | "dark" | null };
 type BrowserTabIndexPayload = { tabs?: BrowserTabItem[]; clientId?: string; updatedAt?: string };
 const MAX_FILE = 200_000;
 
@@ -36,6 +36,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   const [browserMenuOpen, setBrowserMenuOpen] = useState(false);
   const [browserTabs, setBrowserTabs] = useState<BrowserTabItem[]>([]);
   const [browserClientId, setBrowserClientId] = useState<string | null>(null);
+  const [pageTone, setPageTone] = useState<"light" | "dark" | null>(null);
   const [live, setLive] = useState<Message | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -54,7 +55,8 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   }
   const lastUserIndex = messages.map((message) => message.role).lastIndexOf("user");
   const answerMessages = lastUserIndex >= 0 ? messages.slice(lastUserIndex) : messages.slice(-1);
-  const expanded = open || text.includes("\n") || text.length > 60 || ctx.length > 0;
+  const expanded = text.includes("\n") || text.length > 60 || ctx.some((item) => item.kind !== "tab-list");
+  const surfaceWidth = answerVisible || expanded ? settings.composerWidth : Math.min(settings.composerWidth, 420);
 
   // Global keyboard handling (in the desktop app the open shortcut is registered system-wide by Tauri).
   useEffect(() => {
@@ -104,6 +106,8 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     }
     void listen<BrowserContextPayload>("scouterbird://browser-context", (event) => {
       const tabs = event.payload.tabs ?? [];
+      const activeTab = tabs.find((tab) => tab.active);
+      if (activeTab?.appearance) setPageTone(activeTab.appearance);
       if (!tabs.length) return;
       let remaining = 52000;
       const perTab = Math.max(500, Math.floor(52000 / tabs.length));
@@ -125,18 +129,17 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
       const tabs = event.payload.tabs ?? [];
       setBrowserTabs(tabs);
       setBrowserClientId(event.payload.clientId ?? null);
-      if (!tabs.length) return;
-      const summary = tabs.map((tab, index) =>
-        (index + 1) + ". " + (tab.active ? "[ACTIVE] " : "") + (tab.title || "Untitled tab") +
-        "\n" + (tab.url || "")
-      ).join("\n");
-      setCtx((current) => [
-        ...current.filter((item) => item.kind !== "tab-list"),
-        { id: uid(), label: tabs.length + " open tabs", text: "Live browser tab index (titles and URLs only; page contents have not been read):\n" + summary, kind: "tab-list" },
-      ]);
+      const activeTab = tabs.find((tab) => tab.active);
+      if (overlayWindow) setPageTone(activeTab?.appearance ?? null);
     }).then((stop) => { if (cancelled) stop(); else unlistenTabs = stop; });
     return () => { cancelled = true; unlisten?.(); unlistenTabs?.(); unlistenVisibility?.(); };
   }, []);
+
+  useEffect(() => {
+    if (!overlayWindow) return;
+    // Reverse the host page tone: light pages get dark glass and dark pages get light glass.
+    document.documentElement.classList.toggle("dark", pageTone !== "dark");
+  }, [overlayWindow, pageTone]);
 
   useEffect(() => { if (open) requestAnimationFrame(() => taRef.current?.focus()); }, [open]);
   useEffect(() => {
@@ -158,7 +161,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     const isDemo = s.provider === "demo";
     const last = history.at(-1)?.content ?? "";
     const wantsCurrentTabHighlights = /\b(highlight|highlights|highlighting|mark|colour|color|annotate|emphasize|emphasise)\b/i.test(last);
-    const asksAboutPage = /\b(this|that|current|active|open)\s+(page|tab|website|article|document)\b|\b(on|in|from)\s+(this|that|the current|the active)\s+(page|tab|website|article|document)\b/i.test(last);
+    const asksAboutPage = /\b(this|that|current|active|open)\s+(page|tab|website|article|document|conversation|chat|site|screen)\b|\b(on|in|from|about)\s+(this|that|the current|the active|the open)\s+(page|tab|website|article|document|conversation|chat|site|screen)\b|\b(summarize|summarise|explain|analyze|analyse|read|review|describe)\s+(this|that|the current|the active|the open)\b/i.test(last);
     const shouldCaptureBrowserTabs = isTauri() && Boolean(browserClientId) && browserTabs.length > 0;
     let liveBrowserContext = "";
     let activePageContext = "";
@@ -176,13 +179,14 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           ? [activeTab, ...selected.filter((item) => item.tab.id !== activeTab.tab.id)].slice(0, 5)
           : selected.length ? selected : activeTab ? [activeTab] : [];
         if (chosen.length) {
-          const scanned = await invoke<{contexts?: {title?: string; url?: string; text?: string; active?: boolean}[]; capturedCount?: number; skippedCount?: number; skipped?: {title?: string; permissionRequired?: string; error?: string}[]; error?: string}>("request_browser_action", {
+          const scanned = await invoke<{contexts?: {title?: string; url?: string; text?: string; active?: boolean; appearance?: "light" | "dark" | null}[]; capturedCount?: number; skippedCount?: number; skipped?: {title?: string; permissionRequired?: string; error?: string}[]; error?: string}>("request_browser_action", {
             action: "scan_tabs", clientId: browserClientId, tabIds: chosen.map((item) => item.tab.id), goal: last,
           });
           if (scanned.error) throw new Error(scanned.error);
           const pages = scanned.contexts ?? [];
           if (pages.length) {
             const activePage = pages.find((page) => page.active);
+            if (activePage?.appearance) setPageTone(activePage.appearance);
             if (activePage) activePageContext = "[ACTIVE PAGE FOR HIGHLIGHTING]\nTitle: " + (activePage.title || "Untitled page") + "\nURL: " + (activePage.url || "") + "\nPAGE CONTENT:\n" + (activePage.text || "");
             liveBrowserContext = pages.map((page, index) =>
               "[BROWSER SOURCE " + (index + 1) + "]\nTitle: " + (page.title || "Untitled page") +
@@ -359,12 +363,14 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           role="region"
           aria-label="ScouterBird composer"
           data-composer-overlay={overlayWindow ? "true" : undefined}
-          className={cn("fixed bottom-4 z-50 flex max-w-[calc(100vw-2rem)] flex-col justify-end gap-[10px]", align)}
-          style={{ width: settings.composerWidth }}
+          className={cn("fixed bottom-4 z-50 flex max-w-[calc(100vw-2rem)] flex-col justify-end gap-0", align)}
+          style={{ width: surfaceWidth, maxWidth: "calc(100vw - 2rem)" }}
         >
+          <motion.div data-composer-surface="true" layout={!reduce} className={cn("overflow-hidden rounded-[28px]", overlayWindow ? "scouterbird-overlay-glass" : "border border-border bg-card shadow-composer")}>
+          <AnimatePresence initial={false}>
           {answerVisible && open && (
-            <motion.div data-composer-answer="true" layout={!reduce} initial={reduce ? false : { opacity: 0, y: 18, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reduce ? {} : { opacity: 0, y: 12, scale: 0.985 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 30 }} className={cn("flex flex-col gap-2 overflow-hidden rounded-2xl border px-3 py-2", overlayWindow ? "scouterbird-overlay-glass" : "border-border bg-card shadow-composer")}>
-              <div className="flex items-center justify-between px-2 py-1 text-xs text-muted-foreground">
+            <motion.section data-composer-answer="true" layout={!reduce} initial={reduce ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? {} : { opacity: 0, y: 12 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 30 }} className="flex flex-col gap-2 px-4 pb-3 pt-3">
+              <div className="flex items-center justify-between px-1 py-1 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-2"><LogoMark className="h-4 w-4 text-foreground" />{conv?.title ?? "New conversation"}</span>
                 <span className="flex items-center gap-1">
                   <button aria-label="New conversation" className="icon-btn" onClick={() => { setAnswerVisible(false); newConversation(); }}><Plus className="h-3.5 w-3.5" /></button>
@@ -375,7 +381,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
                 </span>
               </div>
               {!collapsed && (
-                <div ref={scrollRef} className={cn(overlayWindow ? "max-h-[66vh]" : "max-h-[52vh]", "space-y-4 overflow-y-auto px-4 py-4")}>
+                <div ref={scrollRef} className={cn(overlayWindow ? "max-h-[66vh]" : "max-h-[52vh]", "space-y-4 overflow-y-auto px-2 py-3")}>
                   {answerMessages.map((m, i) => (
                     <div key={m.id} className={m.role === "user" ? "flex justify-end" : ""}>
                       {m.role === "user" ? (
@@ -384,7 +390,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
                         <div>
                           {m.demo && <span className="mb-1.5 inline-block rounded-full border border-border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Simulated demo response</span>}
                           <div className={cn("prose-sb text-sm", m.error && "text-destructive")}>
-                            {m.content ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown> : <ThinkingDots />}
+                            {m.content ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ img: ({ src, alt }) => src ? <img src={src} alt={alt || "Response image"} loading="lazy" referrerPolicy="no-referrer" /> : null }}>{m.content}</ReactMarkdown> : <ThinkingDots />}
                           </div>
                           {m.content && !(streaming && m === live) && !m.error && (
                             <div className="mt-2 flex items-center gap-1 text-muted-foreground">
@@ -401,10 +407,11 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
                   ))}
                 </div>
               )}
-            </motion.div>
+            </motion.section>
           )}
+          </AnimatePresence>
 
-          <motion.div data-composer-panel="true" layout={!reduce} className={cn("rounded-[22px]", overlayWindow ? "scouterbird-overlay-glass" : "border border-border bg-card shadow-composer")}>
+          <motion.div data-composer-panel="true" layout={!reduce} className={cn("rounded-b-[28px]", answerVisible && "border-t border-foreground/10", !answerVisible && "rounded-[28px]")}>
 
             {browserMenuOpen && isTauri() && (
               <div className="mx-3 mt-3 space-y-2 rounded-xl border border-border bg-background p-3 shadow-lg">
@@ -427,7 +434,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
                     </div>
                   )) : <p className="px-2 py-2 text-xs text-muted-foreground">Open Chrome or Edge with the ScouterBird extension enabled to load your tabs.</p>}
                 </div>
-                <p className="text-[10px] text-muted-foreground">Page contents are read only when you choose Capture. Site access must already be granted.</p>
+                <p className="text-[10px] text-muted-foreground">Click the ScouterBird toolbar icon on a site once to grant access and send its page text here.</p>
               </div>
             )}
             {ctx.length > 0 && (
@@ -470,6 +477,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
                 </div>
               </div>
             </div>
+          </motion.div>
           </motion.div>
           {settings.provider === "demo" && <p className="text-center text-[11px] text-muted-foreground">Demo mode — responses are simulated</p>}
         </motion.div>
