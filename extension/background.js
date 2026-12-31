@@ -203,12 +203,14 @@ async function pollDesktopCommands(){
 async function enqueue(payload){
   const id=crypto.randomUUID(),now=Date.now();
   await mutateOutbox(outbox=>[...outbox,{id,payload,createdAt:now,attempts:0,nextAttemptAt:now}]);
-  // If a flush is already running, it may have taken its snapshot before this
-  // event was enqueued. Run a second pass after that flush settles so the new
-  // event is not stranded until the next alarm or browser lifecycle event.
-  void flushOutbox().then(()=>{
-    if(flushInProgress===null)void flushOutbox();
-  }).catch(()=>{});
+  // A flush already in progress may have taken its snapshot before this event
+  // was queued. Wait for it, then run another pass so this event is not left
+  // waiting for the next alarm or browser lifecycle event.
+  await flushOutbox();
+  if(flushInProgress===null)await flushOutbox();
+  const stored=await chrome.storage.local.get(OUTBOX_KEY);
+  const pending=Array.isArray(stored[OUTBOX_KEY])?stored[OUTBOX_KEY].find(item=>item.id===id):null;
+  if(pending)throw new Error(pending.lastError||"ScouterBird could not deliver this browser event to the desktop yet. It remains queued for retry.");
   return id;
 }
 
@@ -300,7 +302,7 @@ async function scanTabs(tabIds,goal,notifyDesktop=true){
   const payload={goal:String(goal||""),tabs:captured,skipped,source:"scouterbird-browser-extension",createdAt:new Date().toISOString()};
   await chrome.storage.local.set({[CONTEXT_KEY]:payload});
   if(captured.length&&notifyDesktop)await enqueue({kind:"context",data:payload});
-  return{captured,skipped,payload,queued:captured.length>0};
+  return{captured,skipped,payload,queued:notifyDesktop&&captured.length>0};
 }
 
 chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
