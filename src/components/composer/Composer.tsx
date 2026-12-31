@@ -364,10 +364,10 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           role="region"
           aria-label="ScouterBird composer"
           data-composer-overlay={overlayWindow ? "true" : undefined}
-          className={cn("fixed bottom-4 z-50 flex max-w-[calc(100vw-2rem)] flex-col justify-end gap-0", align)}
+          className={cn("pointer-events-none fixed bottom-4 z-50 flex max-w-[calc(100vw-2rem)] flex-col justify-end gap-0", align)}
           style={{ width: surfaceWidth, maxWidth: "calc(100vw - 2rem)" }}
         >
-          <motion.div data-composer-surface="true" layout={!reduce} className={cn("overflow-hidden rounded-[28px]", overlayWindow ? "scouterbird-overlay-glass" : "border border-border bg-card shadow-composer")}>
+          <motion.div data-composer-surface="true" layout={!reduce} className={cn("pointer-events-auto overflow-hidden rounded-[28px]", overlayWindow ? "scouterbird-overlay-glass" : "border border-border bg-card shadow-composer")}>
           <AnimatePresence initial={false}>
           {answerVisible && open && (
             <motion.section data-composer-answer="true" layout={!reduce} initial={reduce ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? {} : { opacity: 0, y: 12 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 30 }} className="flex flex-col gap-2 px-4 pb-3 pt-3">
