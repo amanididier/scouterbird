@@ -215,16 +215,45 @@
     }
   }, true);
 
+  function readPageAppearance() {
+    const candidates = [document.body, document.documentElement, document.querySelector("main,[role=main]"), document.querySelector("article")];
+    const center = document.elementFromPoint(Math.floor(window.innerWidth / 2), Math.floor(window.innerHeight / 2));
+    let node = center;
+    for (let i = 0; node && i < 4; i++, node = node.parentElement) candidates.push(node);
+    for (const element of candidates) {
+      if (!element) continue;
+      const value = getComputedStyle(element).backgroundColor;
+      const match = value.match(/rgba?\(\s*([\d.]+)[, ]+\s*([\d.]+)[, ]+\s*([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)/i);
+      if (!match || (match[4] !== undefined && Number(match[4]) < 0.08)) continue;
+      const [red, green, blue] = [Number(match[1]), Number(match[2]), Number(match[3])];
+      const luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
+      return luminance >= 0.48 ? "light" : "dark";
+    }
+    return null;
+  }
+
+  function extractReadablePageText() {
+    const candidates = [...document.querySelectorAll("main,[role=main],article")];
+    const primary = candidates.sort((a, b) => (b.innerText || "").length - (a.innerText || "").length)[0];
+    const source = primary && (primary.innerText || "").length > 300 ? primary : document.body;
+    if (!source) return "";
+    const clone = source.cloneNode(true);
+    clone.querySelectorAll("script,style,noscript,svg,nav,footer,aside,button,form,input,textarea,select,[contenteditable=true],[aria-hidden=true],[role=navigation]").forEach((node) => node.remove());
+    return String(clone.innerText || clone.textContent || "").replace(/\r\n?/g, "\n").split("\n")
+      .map((line) => line.replace(/[ \t]+/g, " ").trim()).filter(Boolean).join("\n").slice(0, 26000);
+  }
+
   function capture(goal, shouldHighlight) {
-    const pageText=clean(document.body?.innerText||"").slice(0,26000);
+    const pageText=extractReadablePageText();
     const passages=shouldHighlight ? highlight(goal) : [];
     return {
       title:document.title,url:location.href,text:passages.length?passages.slice(0,24).map(item=>"["+item.score+"% "+item.color.toUpperCase()+"] "+item.text).join("\n\n"):pageText,
-      pageText,passages:passages.slice(0,24).map(({text,score,color})=>({text,relevance:score,color})),capturedAt:new Date().toISOString()
+      pageText,passages:passages.slice(0,24).map(({text,score,color})=>({text,relevance:score,color})),appearance:readPageAppearance(),capturedAt:new Date().toISOString()
     };
   }
 
   chrome.runtime.onMessage.addListener((message,_sender,sendResponse) => {
+    if(message?.type==="SCOUTER_GET_APPEARANCE"){sendResponse({appearance:readPageAppearance()});return true;}
     if(message?.type==="SCOUTER_CAPTURE"){try{sendResponse({context:capture(String(message.goal||""),Boolean(message.highlight))});}catch(error){sendResponse({error:String(error)});}return true;}
     if(message?.type==="SCOUTER_CLEAR_MARKS"){clearMarks();sendResponse({ok:true});return true;}
     if(message?.type==="SCOUTER_HIGHLIGHT"){try{const items=highlight(String(message.goal||""));sendResponse({ok:true,count:items.length});}catch(error){sendResponse({error:String(error)});}return true;}
