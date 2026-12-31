@@ -13,7 +13,7 @@ import { streamDemo } from "@/lib/demo";
 import { selectHighlightPassages, streamAI } from "@/lib/ai";
 
 type Ctx = { id: string; label: string; text: string; kind: "file" | "selection" | "browser" | "tab-list" | "browser-tab" };
-type BrowserContextPayload = { goal?: string; tabs?: { title?: string; url?: string; text?: string; pageText?: string; appearance?: "light" | "dark" | null }[]; createdAt?: string };
+type BrowserContextPayload = { goal?: string; tabs?: { title?: string; url?: string; text?: string; pageText?: string; active?: boolean; appearance?: "light" | "dark" | null }[]; createdAt?: string };
 type BrowserTabItem = { id: number; title?: string; url?: string; active?: boolean; pinned?: boolean; windowId?: number; appearance?: "light" | "dark" | null };
 type BrowserTabIndexPayload = { tabs?: BrowserTabItem[]; clientId?: string; updatedAt?: string };
 const MAX_FILE = 200_000;
@@ -360,6 +360,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     <AnimatePresence>
       <motion.div
           {...anim}
+          layout={!reduce}
           role="region"
           aria-label="ScouterBird composer"
           data-composer-overlay={overlayWindow ? "true" : undefined}
