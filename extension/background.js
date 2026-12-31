@@ -265,10 +265,23 @@ async function flushOutbox(){
   return flushInProgress;
 }
 
+async function readTabAppearance(tab){
+  if(!readableTab(tab))return null;
+  const origin=new URL(tab.url).origin+"/*";
+  if(!await chrome.permissions.contains({origins:[origin]}))return null;
+  try{
+    await chrome.scripting.executeScript({target:{tabId:tab.id},files:["content.js"]});
+    const result=await chrome.tabs.sendMessage(tab.id,{type:"SCOUTER_GET_APPEARANCE"});
+    return result?.appearance==="light"||result?.appearance==="dark"?result.appearance:null;
+  }catch{return null;}
+}
+
 async function syncOpenTabs(forcePublish=false){
   await ensureCommandClientId();
   const tabs=await chrome.tabs.query({});
-  const snapshot=tabs.filter(readableTab).map(tab=>({id:tab.id,windowId:tab.windowId,title:tab.title||tab.url||"Untitled tab",url:tab.url,favIconUrl:tab.favIconUrl||"",active:Boolean(tab.active),pinned:Boolean(tab.pinned),lastAccessed:tab.lastAccessed||0}));
+  const activeTab=(await chrome.tabs.query({active:true,lastFocusedWindow:true}))[0]||null;
+  const appearance=activeTab?await readTabAppearance(activeTab):null;
+  const snapshot=tabs.filter(readableTab).map(tab=>({id:tab.id,windowId:tab.windowId,title:tab.title||tab.url||"Untitled tab",url:tab.url,favIconUrl:tab.favIconUrl||"",active:Boolean(tab.active),pinned:Boolean(tab.pinned),lastAccessed:tab.lastAccessed||0,...(tab.id===activeTab?.id&&appearance?{appearance}:{})}));
   const previous=await chrome.storage.local.get(TAB_KEY);
   if(forcePublish||JSON.stringify(previous[TAB_KEY]||[])!==JSON.stringify(snapshot)){
     await enqueue({kind:"tabs",data:{tabs:snapshot,clientId:commandClientId,updatedAt:new Date().toISOString()}});
@@ -300,7 +313,35 @@ chrome.tabs.onRemoved.addListener(()=>void syncOpenTabs().catch(()=>{}));
 chrome.tabs.onReplaced.addListener(()=>void syncOpenTabs().catch(()=>{}));
 chrome.tabs.onActivated.addListener(()=>void syncOpenTabs().catch(()=>{}));
 chrome.tabs.onUpdated.addListener((_id,change)=>{if(change.status==="complete"||change.title||change.url)void syncOpenTabs().catch(()=>{});});
-chrome.windows.onFocusChanged.addListener(()=>void syncOpenTabs().catch(()=>{}));
+chrome.windows.onFocusChanged.addListener(()=>void syncOpenTabs(true).catch(()=>{}));
+
+chrome.action.onClicked.addListener(async(tab)=>{
+  if(!tab?.id||!readableTab(tab))return;
+  const origin=new URL(tab.url).origin+"/*";
+  try{
+    // Toolbar activation is a user gesture, so Chrome can request access to this site here.
+    const granted=await chrome.permissions.request({origins:[origin]});
+    if(!granted){
+      await chrome.action.setBadgeText({tabId:tab.id,text:"!"});
+      await chrome.action.setTitle({tabId:tab.id,title:"ScouterBird needs permission to read this site"});
+      return;
+    }
+    const result=await scanTabs([tab.id],"Read the active page for ScouterBird",true);
+    if(result.captured.length){
+      await chrome.action.setBadgeBackgroundColor({tabId:tab.id,color:"#23865a"});
+      await chrome.action.setBadgeText({tabId:tab.id,text:"✓"});
+      await chrome.action.setTitle({tabId:tab.id,title:"Page sent to ScouterBird"});
+    }else{
+      await chrome.action.setBadgeBackgroundColor({tabId:tab.id,color:"#b7791f"});
+      await chrome.action.setBadgeText({tabId:tab.id,text:"!"});
+      await chrome.action.setTitle({tabId:tab.id,title:"ScouterBird could not read this page"});
+    }
+  }catch(error){
+    await chrome.action.setBadgeBackgroundColor({tabId:tab.id,color:"#b42318"});
+    await chrome.action.setBadgeText({tabId:tab.id,text:"!"});
+    await chrome.action.setTitle({tabId:tab.id,title:"ScouterBird page capture failed: "+String(error).slice(0,120)});
+  }
+});
 
 async function captureTab(tab,goal,highlight=false){
   if(!readableTab(tab))return{skipped:true,title:tab?.title||"Restricted browser page",url:tab?.url||""};
