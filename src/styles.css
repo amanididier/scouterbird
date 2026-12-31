@@ -204,8 +204,8 @@ body:has([data-composer-overlay="true"]) {
   overflow: hidden;
 }
 [data-composer-overlay="true"] {
-  min-height: 100vh;
   background: transparent;
+  pointer-events: none;
 }
 .scouterbird-overlay-glass {
   color: var(--color-foreground);
