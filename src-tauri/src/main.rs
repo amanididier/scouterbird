@@ -575,14 +575,24 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, event| if event.state() == ShortcutState::Pressed { toggle_composer(app) }).build())
         .setup(|app| {
             let bridge_state_path = app.path().app_data_dir()?.join("browser-bridge-state.json");
-            app.manage(BrowserBridgeState::new(bridge_state_path).map_err(std::io::Error::other)?);
+            let bridge_state = match BrowserBridgeState::new(bridge_state_path.clone()) {
+                Ok(state) => state,
+                Err(error) => {
+                    eprintln!("ScouterBird browser journal could not be opened; starting with a recovery journal: {error}");
+                    BrowserBridgeState::new(bridge_state_path.with_file_name("browser-bridge-state-recovery.json")).map_err(std::io::Error::other)?
+                }
+            };
+            app.manage(bridge_state);
             match bridge_token() {
                 Ok(token) => {
                     start_browser_context_server(app.handle().clone(), token);
                 }
                 Err(error) => eprintln!("ScouterBird browser bridge is disabled because the OS credential vault is unavailable: {error}"),
             }
-            app.global_shortcut().register("Ctrl+Space".parse::<Shortcut>()?)?;
+            if let Err(error) = app.global_shortcut().register("Ctrl+Space".parse::<Shortcut>()?) {
+                // A shortcut conflict must never prevent the desktop workspace from opening.
+                eprintln!("ScouterBird could not register Ctrl+Space; the app will still start: {error}");
+            }
             let open = MenuItem::with_id(app, "open", "Open composer", true, None::<&str>)?;
             let settings = MenuItem::with_id(app, "settings", "Open settings", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit ScouterBird", true, None::<&str>)?;
@@ -606,7 +616,15 @@ fn main() {
             }
         })
         .run(tauri::generate_context!())
-        .unwrap_or_else(|error| { eprintln!("ScouterBird failed to start: {error}"); std::process::exit(1) });
+        .unwrap_or_else(|error| {
+            let message = format!("ScouterBird failed to start: {error}");
+            eprintln!("{message}");
+            if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(std::env::temp_dir().join("scouterbird-startup.log")) {
+                use std::io::Write;
+                let _ = writeln!(file, "{} | {message}", now_millis());
+            }
+            std::process::exit(1)
+        });
 }
 
 #[cfg(test)]
