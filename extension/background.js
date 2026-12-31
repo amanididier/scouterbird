@@ -228,31 +228,39 @@ async function enqueueAndWait(payload,timeoutMs=12000){
 async function flushOutbox(){
   if(flushInProgress)return flushInProgress;
   flushInProgress=(async()=>{
-    const stored=await chrome.storage.local.get(OUTBOX_KEY);
-    const snapshot=Array.isArray(stored[OUTBOX_KEY])?stored[OUTBOX_KEY]:[];
-    if(!snapshot.length)return;
-    const now=Date.now(),acknowledged=new Set(),updates=new Map();
-    for(const item of snapshot){
-      if((item.nextAttemptAt||0)>now)continue;
-      try{
-        const path=item.payload.kind==="tabs"?"/browser-tabs":"/browser-context";
-        await bridgePost(path,{...item.payload.data,eventId:item.id});
-        acknowledged.add(item.id);
-      }catch(error){
-        const attempts=(item.attempts||0)+1;
-        const delay=Math.min(5*60*1000,1000*Math.pow(2,Math.min(attempts,8)));
-        updates.set(item.id,{...item,attempts,nextAttemptAt:Date.now()+delay,lastError:String(error).slice(0,300)});
-        // A failed bridge connection affects every later event too. Stop here
-        // instead of waiting up to 12 seconds for each queued browser event.
-        break;
+    // Drain newly enqueued events too. A selection can be queued while an
+    // earlier tab snapshot is awaiting acknowledgement; a one-shot snapshot
+    // flush would otherwise leave that selection waiting for a later alarm.
+    while(true){
+      const stored=await chrome.storage.local.get(OUTBOX_KEY);
+      const snapshot=Array.isArray(stored[OUTBOX_KEY])?stored[OUTBOX_KEY]:[];
+      if(!snapshot.length)return;
+      const now=Date.now(),acknowledged=new Set(),updates=new Map();
+      let failed=false;
+      for(const item of snapshot){
+        if((item.nextAttemptAt||0)>now)continue;
+        try{
+          const path=item.payload.kind==="tabs"?"/browser-tabs":"/browser-context";
+          await bridgePost(path,{...item.payload.data,eventId:item.id});
+          acknowledged.add(item.id);
+        }catch(error){
+          const attempts=(item.attempts||0)+1;
+          const delay=Math.min(5*60*1000,1000*Math.pow(2,Math.min(attempts,8)));
+          updates.set(item.id,{...item,attempts,nextAttemptAt:Date.now()+delay,lastError:String(error).slice(0,300)});
+          // A failed bridge connection affects every later event too. Stop here
+          // instead of waiting up to 12 seconds for each queued browser event.
+          failed=true;
+          break;
+        }
       }
+      // Merge by stable ID so events enqueued while requests were in flight are
+      // never overwritten by an older snapshot. Only positively acknowledged IDs
+      // are removed; failures remain durable for the next alarm/startup.
+      await mutateOutbox(current=>current
+        .filter(item=>!acknowledged.has(item.id))
+        .map(item=>updates.get(item.id)||item));
+      if(failed||acknowledged.size===0)return;
     }
-    // Merge by stable ID so events enqueued while requests were in flight are
-    // never overwritten by an older snapshot. Only positively acknowledged IDs
-    // are removed; failures remain durable for the next alarm/startup.
-    await mutateOutbox(current=>current
-      .filter(item=>!acknowledged.has(item.id))
-      .map(item=>updates.get(item.id)||item));
   })().finally(()=>{flushInProgress=null;});
   return flushInProgress;
 }
