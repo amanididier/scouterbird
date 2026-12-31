@@ -55,7 +55,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   }
   const lastUserIndex = messages.map((message) => message.role).lastIndexOf("user");
   const answerMessages = lastUserIndex >= 0 ? messages.slice(lastUserIndex) : messages.slice(-1);
-  const expanded = text.includes("\n") || text.length > 60 || ctx.some((item) => item.kind !== "tab-list");
+  const expanded = text.includes("\n") || text.length > 60;
   const surfaceWidth = answerVisible || expanded ? settings.composerWidth : Math.min(settings.composerWidth, 420);
 
   // Global keyboard handling (in the desktop app the open shortcut is registered system-wide by Tauri).
