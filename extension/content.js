@@ -4,7 +4,7 @@
 
   const COLORS = {
     green: "rgba(74,181,117,.25)", blue: "rgba(83,164,235,.25)",
-    yellow: "rgba(242,199,83,.30)", red: "rgba(220,105,105,.20)"
+    yellow: "rgba(242,199,83,.30)", red: "rgba(220,105,105,.20)", purple: "rgba(151,120,220,.25)"
   };
   const STOP = new Set("the and for with that this from into about your what when where which have will would could should there their".split(" "));
   const clean = value => String(value || "").replace(/\s+/g, " ").trim();
@@ -34,11 +34,17 @@
     style.id = "scouterbird-reading-style";
     style.textContent = `
       mark[data-scout-bird]{color:inherit;border-radius:3px;padding:0 .04em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-      #scout-bird-rail{position:fixed;z-index:2147483646;right:12px;top:32%;display:flex;flex-direction:column;align-items:center;gap:7px;padding:9px 7px;background:rgba(255,255,255,.96);border:1px solid rgba(0,0,0,.12);border-radius:14px;box-shadow:0 5px 22px rgba(0,0,0,.15);backdrop-filter:blur(12px);font:12px system-ui;color:#222}
-      #scout-bird-rail strong{font-size:10px;letter-spacing:.02em}#scout-bird-rail .scout-count{font-size:10px;color:#666;writing-mode:vertical-rl;max-height:75px}
-      #scout-bird-rail button{border:0;background:transparent;cursor:pointer;padding:4px 5px;border-radius:7px;color:inherit;font:12px system-ui}
-      #scout-bird-rail button:hover,#scout-bird-selection button:hover{background:#edf4fb}
-      #scout-bird-rail .scout-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+      #scout-bird-rail{position:fixed;z-index:2147483646;right:14px;top:50%;transform:translateY(-50%);width:218px;display:flex;flex-direction:column;gap:9px;padding:12px;background:rgba(255,255,255,.82);border:1px solid rgba(30,41,59,.12);border-radius:17px;box-shadow:0 12px 36px rgba(15,23,42,.16);backdrop-filter:blur(22px) saturate(1.35);-webkit-backdrop-filter:blur(22px) saturate(1.35);font:12px/1.4 system-ui;color:#20242b}
+      #scout-bird-rail .scout-rail-heading{display:flex;align-items:center;justify-content:space-between}#scout-bird-rail strong{font-size:10px;letter-spacing:.08em}
+      #scout-bird-rail .scout-count{font-size:11px;color:#667085;font-variant-numeric:tabular-nums}
+      #scout-bird-rail .scout-progress{height:3px;background:rgba(100,116,139,.16);border-radius:8px;overflow:hidden}#scout-bird-rail .scout-progress span{display:block;height:100%;background:#4b9ee8;transition:width .22s ease}
+      #scout-bird-rail .scout-category{align-self:flex-start;border-radius:999px;padding:3px 8px;background:#eaf2ff;color:#245d9b;font-size:10px;font-weight:650}
+      #scout-bird-rail .scout-category[data-kind="definition"]{background:#eeeaff;color:#6444a5}#scout-bird-rail .scout-category[data-kind="evidence"]{background:#e7f5ec;color:#287347}#scout-bird-rail .scout-category[data-kind="detail"]{background:#fff4d9;color:#856016}
+      #scout-bird-rail .scout-excerpt{margin:0;color:#465467;font-size:11px;max-height:58px;overflow:hidden}
+      #scout-bird-rail .scout-navigation{display:flex;align-items:center;gap:5px}#scout-bird-rail button{border:1px solid rgba(100,116,139,.15);background:rgba(255,255,255,.65);cursor:pointer;padding:5px 9px;border-radius:9px;color:inherit;font:12px system-ui}
+      #scout-bird-rail button:hover,#scout-bird-selection button:hover{background:#edf4fb}#scout-bird-rail button:disabled{opacity:.35;cursor:default}
+      #scout-bird-rail .scout-navigation button:first-child,#scout-bird-rail .scout-navigation button:nth-child(2){flex:1;font-size:15px}
+      #scout-bird-rail .scout-clear{font-size:10px}#scout-bird-rail .scout-rail-close{border:0;background:transparent;padding:1px 5px;font-size:18px;color:#778195}
       #scout-bird-selection{position:absolute;z-index:2147483647;display:flex;gap:4px;padding:5px;background:#20242b;color:#fff;border:1px solid #454b55;border-radius:10px;box-shadow:0 5px 22px #0003;font:12px system-ui}
       #scout-bird-selection button{border:0;border-radius:6px;padding:6px 9px;background:transparent;color:inherit;cursor:pointer;font:inherit}
     `;
@@ -47,20 +53,40 @@
 
   function showRail(items) {
     document.getElementById("scout-bird-rail")?.remove();
+    let activeIndex = 0;
     const rail = document.createElement("div"); rail.id = "scout-bird-rail";
+    const heading = document.createElement("div"); heading.className = "scout-rail-heading";
     const title = document.createElement("strong"); title.textContent = "SCOUTERBIRD";
-    const count = document.createElement("span"); count.className = "scout-count"; count.textContent = items.length + " passages";
-    rail.append(title, count);
-    items.forEach((item, index) => {
-      const button = document.createElement("button"), dot = document.createElement("i");
-      dot.className = "scout-dot"; dot.style.background = ({green:"#39a66a",blue:"#4b9ee8",yellow:"#e4b642",red:"#d96f6f"})[item.color];
-      button.append(dot, document.createTextNode(String(index + 1)));
-      button.title = item.text.slice(0, 180);
-      button.addEventListener("click", () => { item.element.scrollIntoView({behavior:"smooth",block:"center"}); item.element.animate([{outline:"2px solid #4b9ee8"},{outline:"2px solid transparent"}],{duration:1200}); });
-      rail.append(button);
-    });
-    const clear = document.createElement("button"); clear.textContent = "Clear"; clear.addEventListener("click", clearMarks); rail.append(clear);
+    const close = document.createElement("button"); close.className = "scout-rail-close"; close.textContent = "×"; close.setAttribute("aria-label", "Close highlights"); close.addEventListener("click", clearMarks);
+    heading.append(title, close);
+    const progress = document.createElement("div"); progress.className = "scout-progress";
+    const progressFill = document.createElement("span"); progress.append(progressFill);
+    const counter = document.createElement("span"); counter.className = "scout-count";
+    const category = document.createElement("span"); category.className = "scout-category";
+    const excerpt = document.createElement("p"); excerpt.className = "scout-excerpt";
+    const controls = document.createElement("div"); controls.className = "scout-navigation";
+    const previous = document.createElement("button"); previous.textContent = "←"; previous.title = "Previous highlight";
+    const next = document.createElement("button"); next.textContent = "→"; next.title = "Next highlight";
+    const clear = document.createElement("button"); clear.className = "scout-clear"; clear.textContent = "Clear";
+    function focus(index) {
+      activeIndex = (index + items.length) % items.length;
+      const item = items[activeIndex];
+      counter.textContent = (activeIndex + 1) + " / " + items.length;
+      progressFill.style.width = ((activeIndex + 1) / items.length * 100) + "%";
+      category.textContent = item.category || "Relevant passage";
+      category.dataset.kind = item.categoryKey || item.color;
+      excerpt.textContent = item.text.slice(0, 150) + (item.text.length > 150 ? "…" : "");
+      item.element.scrollIntoView({behavior:"smooth",block:"center"});
+      item.element.animate([{outline:"2px solid rgba(75,158,232,.9)",outlineOffset:"3px"},{outline:"2px solid transparent",outlineOffset:"3px"}],{duration:1000});
+      [...rail.querySelectorAll(".scout-navigation button")].forEach(button => button.disabled = items.length < 2);
+    }
+    previous.addEventListener("click", () => focus(activeIndex - 1));
+    next.addEventListener("click", () => focus(activeIndex + 1));
+    clear.addEventListener("click", clearMarks);
+    controls.append(previous, next, clear);
+    rail.append(heading, counter, progress, category, excerpt, controls);
     document.documentElement.append(rail);
+    focus(0);
   }
 
   function defaultGoal() {
@@ -83,12 +109,15 @@
     let items;
     if (Array.isArray(structured?.passages) && structured.passages.length) {
       const normalized = value => clean(value).toLocaleLowerCase();
-      const selected = structured.passages.map(clean).filter(Boolean);
-      items = candidates.map(element => {
+      const selected = structured.passages.map(value => {
+        if (typeof value === "string") return { text: clean(value), category: "key-idea" };
+        return { text: clean(value?.text), category: ["key-idea","evidence","definition","detail"].includes(value?.category) ? value.category : "key-idea" };
+      }).filter(value => value.text);
+      items = candidates.flatMap(element => {
         const text = clean(element.innerText), lower = normalized(text);
-        const matched = selected.find(quote => lower.includes(normalized(quote)) || normalized(quote).includes(lower));
-        return matched ? {element,text,score:100,quote:matched} : null;
-      }).filter(Boolean).slice(0,35);
+        return selected.filter(passage => lower.includes(normalized(passage.text)) || normalized(passage.text).includes(lower))
+          .map(matched => ({element,text,score:100,category:matched.category === "key-idea" ? "Key idea" : matched.category[0].toUpperCase() + matched.category.slice(1),categoryKey:matched.category,quote:matched.text}));
+      }).slice(0,35);
       if (!items.length) items = candidates.map(element => ({element,text:clean(element.innerText),score:relevance(element.innerText,target)}))
         .filter(item => item.score > 0).sort((a,b) => b.score-a.score).slice(0,35);
     } else {
@@ -96,7 +125,14 @@
         .filter(item => item.score > 0).sort((a,b) => b.score-a.score).slice(0,35);
     }
     items.forEach(item => {
-      item.color = item.score >= 80 ? "green" : item.score >= 66 ? "blue" : item.score >= 50 ? "yellow" : "red";
+      const passage = item.text.toLowerCase();
+      if (!item.categoryKey) {
+        if (/\b(is defined as|refers to|means that|is the process of|can be defined)\b/.test(passage)) { item.category = "Definition"; item.categoryKey = "definition"; }
+        else if (/\b(according to|study found|research shows|data show|percent|%|increased by|decreased by|compared with|results indicate)\b/.test(passage) || /\d+(\.\d+)?%/.test(passage)) { item.category = "Evidence"; item.categoryKey = "evidence"; }
+        else if (/\b(for example|such as|including|specifically|in particular|notably)\b/.test(passage)) { item.category = "Detail"; item.categoryKey = "detail"; }
+        else { item.category = "Key idea"; item.categoryKey = "key-idea"; }
+      }
+      item.color = item.categoryKey === "definition" ? "purple" : item.categoryKey === "evidence" ? "green" : item.categoryKey === "detail" ? "yellow" : "blue";
       const walker = document.createTreeWalker(item.element, NodeFilter.SHOW_TEXT, {
         acceptNode(node) {
           if (!node.nodeValue?.trim() || node.parentElement?.closest("script,style,noscript,textarea,input,button,select,[contenteditable=true],mark[data-scout-bird]")) return NodeFilter.FILTER_REJECT;
@@ -104,7 +140,31 @@
         }
       });
       const nodes=[]; while(walker.nextNode()) nodes.push(walker.currentNode);
-      nodes.forEach(node => { const mark=document.createElement("mark"); mark.dataset.scoutBird="1"; mark.style.backgroundColor=COLORS[item.color]; node.parentNode?.replaceChild(mark,node); mark.appendChild(node); });
+      const quote = typeof item.quote === "string" ? item.quote.trim() : "";
+      const fullText = nodes.map(node => node.nodeValue || "").join("");
+      const start = quote ? fullText.toLocaleLowerCase().indexOf(quote.toLocaleLowerCase()) : -1;
+      if (start >= 0) {
+        function locate(offset) {
+          let remaining = offset;
+          for (const node of nodes) {
+            const length = node.nodeValue?.length || 0;
+            if (remaining <= length) return { node, offset: remaining };
+            remaining -= length;
+          }
+          const last = nodes[nodes.length - 1];
+          return last ? { node: last, offset: last.nodeValue?.length || 0 } : null;
+        }
+        const from = locate(start), to = locate(start + quote.length);
+        if (from && to) {
+          const range = document.createRange();
+          range.setStart(from.node, from.offset); range.setEnd(to.node, to.offset);
+          const mark = document.createElement("mark");
+          mark.dataset.scoutBird = "1"; mark.style.backgroundColor = COLORS[item.color];
+          mark.append(range.extractContents()); range.insertNode(mark);
+        }
+      } else {
+        nodes.forEach(node => { const mark=document.createElement("mark"); mark.dataset.scoutBird="1"; mark.style.backgroundColor=COLORS[item.color]; node.parentNode?.replaceChild(mark,node); mark.appendChild(node); });
+      }
     });
     if (items.length) showRail(items);
     return items;
@@ -147,7 +207,11 @@
     if (event.shiftKey && event.key.toLowerCase() === "h" && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if (event.target?.matches?.("input,textarea,[contenteditable=true]")) return;
       event.preventDefault(); event.stopPropagation();
-      if (document.querySelector("mark[data-scout-bird]")) clearMarks(); else highlight(defaultGoal());
+      if (document.querySelector("mark[data-scout-bird]")) { clearMarks(); return; }
+      chrome.storage.local.get("scouterBirdLatestContext").then((stored) => {
+        const goal = String(stored.scouterBirdLatestContext?.goal || "").trim() || defaultGoal();
+        highlight(goal);
+      }).catch(() => highlight(defaultGoal()));
     }
   }, true);
 

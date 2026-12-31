@@ -16,11 +16,11 @@ Provider keys are stored separately in Windows Credential Manager (or the native
 
 Use **Ctrl + Space** to open the compact composer. The answer card appears only after you send a prompt and animates upward from the composer, with a 10 px gap. Demo mode remains available for interface testing and is always labelled as simulated.
 
-The Settings → About page checks GitHub Releases for a newer version and provides the Windows installer download when one is available. Run the downloaded installer to update the app.
+The Settings → About page checks GitHub Releases for a newer version. On Windows, choose **Download and install** to download the official release installer, verify its SHA-256 digest, close ScouterBird, and launch the installer from the app update flow. When a desktop version is bumped and merged to `main`, the Windows workflow publishes a matching versioned GitHub release after the installer build succeeds. The release includes the Windows `.exe` asset and GitHub-provided SHA-256 digest required by the in-app updater.
 
 ## Browser companion
 
-The Chromium extension is in `extension/`. It keeps a local index of open tab titles and URLs, then reads page contents only after you explicitly request a scan. It can scan the current tab, checked tabs, or up to 40 readable tabs after you grant website access.
+The Chromium extension is in `extension/`. It keeps a local index of open tab titles and URLs. When you send a question from the desktop composer, ScouterBird ranks those tabs against your prompt and reads up to five relevant pages before the AI answers. You can also explicitly scan the current tab, checked tabs, or up to 40 readable tabs after granting website access.
 
 See [extension installation and privacy notes](extension/README.md).
 

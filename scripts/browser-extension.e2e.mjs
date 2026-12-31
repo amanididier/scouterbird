@@ -70,6 +70,7 @@ const bridgeServer = createServer(async (req, res) => {
     return;
   }
   if (req.url === "/browser-command-poll" && req.method === "POST") {
+    commandPollCount++;
     const command = scanCommandAcknowledged ? null : { id: "e2e-scan-all", action: "scan_tabs", goal: "" };
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, sessionId: "e2e-session", command }));
     return;
@@ -121,8 +122,8 @@ try {
   if (pairingCount < 1 || tabDeliveryCount < 1) throw new Error("Direct extension-to-desktop HTTP pairing or authenticated delivery failed.");
   if (!deliveredTabsPayload.tabs.some(tab => tab.url === "http://127.0.0.1:17382/" && tab.active)) throw new Error("The authenticated browser snapshot did not include the active test tab and its URL.");
   await serviceWorker.evaluate(async () => { await pollDesktopCommands(); });
-  const scannedContext = await Promise.race([nextContextDelivery(), new Promise((_, reject) => setTimeout(() => reject(new Error("The desktop scan_tabs command did not capture the open webpage. Polls: " + commandPollCount + "; command result: " + JSON.stringify(lastCommandResult) + "; context events: " + contextDeliveryCount)), 10000))]);
-  if (!scannedContext.tabs?.some(tab => tab.url === "http://127.0.0.1:17382/" && String(tab.text || "").includes("Extension integration test"))) throw new Error("The all-tabs scan did not deliver the page contents and source URL.");
+  const scannedPage = lastCommandResult?.contexts?.find(tab => tab.url === "http://127.0.0.1:17382/" && String(tab.text || "").includes("Extension integration test"));
+  if (!scannedPage) throw new Error("The desktop scan_tabs command did not return the captured page contents and source URL. Polls: " + commandPollCount + "; command result: " + JSON.stringify(lastCommandResult));
   // Content scripts run in Chrome's isolated world; verify injection through UI behavior below.
   // Keep the existing example.com document alive: page.setContent() navigates to
   // about:blank and discards the extension content script we just injected.
@@ -177,8 +178,8 @@ try {
   ]);
   const deliveredSelection = selectionPayload.tabs?.[0]?.selection || selectionPayload.tabs?.[0]?.text || "";
   if (!deliveredSelection || !selectionPayload.tabs?.[0]?.url?.startsWith("http://127.0.0.1:17382")) throw new Error("The selected passage did not arrive with its source URL.");
-  if (contextDeliveryCount < 2) throw new Error("The scanned page and selected passage were not both acknowledged by the desktop bridge.");
-  console.log("PASS: Chromium paired with the desktop bridge, delivered active-tab metadata, scanned all readable tabs, highlighted and cleared page passages, and sent selected text with its source URL.");
+  if (contextDeliveryCount < 1) throw new Error("The selected passage was not acknowledged by the desktop bridge.");
+  console.log("PASS: Chromium paired with the desktop bridge, delivered active-tab metadata, returned captured page text synchronously to the desktop command, highlighted and cleared page passages, and sent selected text with its source URL.");
 } finally {
   if (context) await context.close();
   if (pageServer.listening) await new Promise(resolve => pageServer.close(resolve));

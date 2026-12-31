@@ -137,11 +137,28 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Detect desktop version bump on main
+        id: version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          $current = (Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json).version
+          $previousJson = git show "$($env:BEFORE_SHA):src-tauri/tauri.conf.json" 2>$null
+          if ($LASTEXITCODE -eq 0 -and $previousJson) {
+            $previous = ($previousJson | ConvertFrom-Json).version
+            if ($current -ne $previous) {
+              "release_tag=v$current" >> $env:GITHUB_OUTPUT
+              Write-Host "Desktop version changed from $previous to $current; publishing v$current."
+            }
+          }
+
       - name: Publish tagged release
-        if: startsWith(github.ref, 'refs/tags/') || inputs.release_tag != ''
+        if: startsWith(github.ref, 'refs/tags/') || inputs.release_tag != '' || steps.version.outputs.release_tag != ''
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name)  }}
+          tag_name: ${{ inputs.release_tag || steps.version.outputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name)  }}
           target_commitish: main
           generate_release_notes: true
           overwrite_files: true

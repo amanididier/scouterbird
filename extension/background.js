@@ -113,8 +113,8 @@ async function executeDesktopCommand(command){
   if(action==="scan_tabs"){
     const available=await chrome.tabs.query({});
     const tabIds=Array.isArray(command.tabIds)?command.tabIds:available.filter(readableTab).map(tab=>tab.id);
-    const result=await scanTabs(tabIds,String(command.goal||""));
-    return{capturedCount:result.captured.length,skippedCount:result.skipped.length,skipped:result.skipped.map(({title,url,error,permissionRequired})=>({title,url,error,permissionRequired})),queued:result.queued};
+    const result=await scanTabs(tabIds,String(command.goal||""),false);
+    return{capturedCount:result.captured.length,skippedCount:result.skipped.length,skipped:result.skipped.map(({title,url,error,permissionRequired})=>({title,url,error,permissionRequired})),contexts:result.captured.map(({title,url,text,active,tabId})=>({title,url,text,active,tabId})),queued:result.queued};
   }
   let tab=null;
   if(action==="get_active_tab"||action==="capture_active_tab"||action==="highlight_active_tab"){
@@ -292,14 +292,14 @@ async function captureTab(tab,goal,highlight=false){
   return{...response.context,text:String(response.context.text||"").slice(0,MAX_PAGE_TEXT),active:Boolean(tab.active),tabId:tab.id};
 }
 
-async function scanTabs(tabIds,goal){
+async function scanTabs(tabIds,goal,notifyDesktop=true){
   const allTabs=await chrome.tabs.query({}),requested=new Set((tabIds||[]).map(Number));
   const targets=allTabs.filter(tab=>requested.has(tab.id)&&readableTab(tab)).slice(0,40),captured=[],skipped=[];
-  for(const tab of targets){try{const result=await captureTab(tab,String(goal||""),Boolean(goal));if(result.skipped)skipped.push(result);else captured.push(result);}
+  for(const tab of targets){try{const result=await captureTab(tab,String(goal||""),false);if(result.skipped)skipped.push(result);else captured.push(result);}
     catch(error){skipped.push({title:tab.title,url:tab.url,error:String(error)});}}
   const payload={goal:String(goal||""),tabs:captured,skipped,source:"scouterbird-browser-extension",createdAt:new Date().toISOString()};
   await chrome.storage.local.set({[CONTEXT_KEY]:payload});
-  if(captured.length)await enqueue({kind:"context",data:payload});
+  if(captured.length&&notifyDesktop)await enqueue({kind:"context",data:payload});
   return{captured,skipped,payload,queued:captured.length>0};
 }
 
