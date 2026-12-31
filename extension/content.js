@@ -239,8 +239,31 @@
     if (!source) return "";
     const clone = source.cloneNode(true);
     clone.querySelectorAll("script,style,noscript,svg,nav,footer,aside,button,form,input,textarea,select,[contenteditable=true],[aria-hidden=true],[role=navigation]").forEach((node) => node.remove());
-    return String(clone.innerText || clone.textContent || "").replace(/\r\n?/g, "\n").split("\n")
-      .map((line) => line.replace(/[ \t]+/g, " ").trim()).filter(Boolean).join("\n").slice(0, 26000);
+    const normalize = value => String(value || "").replace(/\r\n?/g, "\n").split("\n")
+      .map(line => line.replace(/[ \t]+/g, " ").trim()).filter(Boolean).join("\n");
+    let text = normalize(clone.innerText || clone.textContent || "");
+    // AI chat clients can render message bodies inside open shadow roots.
+    const shadowTexts = [];
+    const visited = new Set();
+    const scanShadowRoots = root => {
+      if (!root || visited.has(root)) return;
+      visited.add(root);
+      for (const element of (root.querySelectorAll ? root.querySelectorAll("*") : [])) {
+        if (element.shadowRoot) {
+          const shadow = element.shadowRoot;
+          const value = normalize(shadow.innerText || shadow.textContent || "");
+          if (value.length > 40) shadowTexts.push(value);
+          scanShadowRoots(shadow);
+        }
+      }
+    };
+    scanShadowRoots(source);
+    for (const value of shadowTexts) if (!text.includes(value)) text += (text ? "\n\n" : "") + value;
+    if (text.length < 300) {
+      const bodyText = normalize(document.body?.innerText || "");
+      if (bodyText.length > text.length) text = bodyText;
+    }
+    return text.slice(0, 26000);
   }
 
   function capture(goal, shouldHighlight) {
