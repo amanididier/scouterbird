@@ -148,12 +148,15 @@ jobs:
         run: |
           $current = (Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json).version
           $previousJson = git show "$($env:BEFORE_SHA):src-tauri/tauri.conf.json" 2>$null
+          $previous = $null
           if ($LASTEXITCODE -eq 0 -and $previousJson) {
             $previous = ($previousJson | ConvertFrom-Json).version
-            if ($current -ne $previous) {
-              "release_tag=v$current" >> $env:GITHUB_OUTPUT
-              Write-Host "Desktop version changed from $previous to $current; publishing v$current."
-            }
+          }
+          $tag = "v$current"
+          $tagExists = git tag --list $tag
+          if (($current -ne $previous) -or (-not $tagExists)) {
+            "release_tag=$tag" >> $env:GITHUB_OUTPUT
+            Write-Host "Publishing $tag because the version changed or its release tag is missing."
           }
 
       - name: Publish tagged release
