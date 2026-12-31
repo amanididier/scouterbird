@@ -176,7 +176,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           ? [activeTab, ...selected.filter((item) => item.tab.id !== activeTab.tab.id)].slice(0, 5)
           : selected.length ? selected : activeTab ? [activeTab] : [];
         if (chosen.length) {
-          const scanned = await invoke<{contexts?: {title?: string; url?: string; text?: string; active?: boolean}[]; capturedCount?: number; skippedCount?: number; contexts?: {title?: string; url?: string; text?: string; active?: boolean}[]; skipped?: {title?: string; permissionRequired?: string; error?: string}[]; error?: string}>("request_browser_action", {
+          const scanned = await invoke<{contexts?: {title?: string; url?: string; text?: string; active?: boolean}[]; capturedCount?: number; skippedCount?: number; skipped?: {title?: string; permissionRequired?: string; error?: string}[]; error?: string}>("request_browser_action", {
             action: "scan_tabs", clientId: browserClientId, tabIds: chosen.map((item) => item.tab.id), goal: last,
           });
           if (scanned.error) throw new Error(scanned.error);
@@ -309,7 +309,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     if (!browserClientId && action !== "list_tabs") { toast.error("No browser client has been identified yet. Run Test connection to discover the extension."); return; }
     setBrowserMenuOpen(false);
     try {
-      const result = await invoke<{ tabs?: BrowserTabItem[]; clientId?: string; tab?: BrowserTabItem; context?: { title?: string; url?: string; text?: string }; capturedCount?: number; skippedCount?: number; skipped?: Array<{ title?: string; url?: string; error?: string; permissionRequired?: string }>; error?: string; permissionRequired?: string }>("request_browser_action", { action, tabId, tabIds: null, clientId: browserClientId, goal });
+      const result = await invoke<{ tabs?: BrowserTabItem[]; clientId?: string; tab?: BrowserTabItem; context?: { title?: string; url?: string; text?: string }; contexts?: Array<{ title?: string; url?: string; text?: string; active?: boolean }>; capturedCount?: number; skippedCount?: number; skipped?: Array<{ title?: string; url?: string; error?: string; permissionRequired?: string }>; error?: string; permissionRequired?: string }>("request_browser_action", { action, tabId, tabIds: null, clientId: browserClientId, goal });
       if (result.error) {
         if (result.permissionRequired) toast.error("Allow ScouterBird to access this site in your browser extension settings, then try again.");
         else toast.error(result.error);
