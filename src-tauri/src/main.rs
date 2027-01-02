@@ -1,6 +1,6 @@
 // ScouterBird desktop shell (Tauri 2).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use tauri::{menu::{Menu, MenuItem}, tray::TrayIconBuilder, Manager, PhysicalPosition};
+use tauri::{menu::{Menu, MenuItem}, tray::TrayIconBuilder, Manager, LogicalSize, PhysicalPosition, Size};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use std::{collections::{HashMap, VecDeque}, io::Read, sync::{Condvar, Mutex}, thread, time::{Duration, Instant}};
 use tauri::Emitter;
@@ -389,8 +389,7 @@ fn install_native_messaging_host(app: &tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-fn show_composer(app: &tauri::AppHandle) {
-    let Some(win) = app.get_webview_window("composer") else { return };
+fn place_composer_bottom_center(app: &tauri::AppHandle, win: &tauri::WebviewWindow) {
     if let Ok(cursor) = app.cursor_position() {
         if let Ok(Some(mon)) = app.monitor_from_point(cursor.x, cursor.y) {
             let area = mon.work_area();
@@ -400,6 +399,12 @@ fn show_composer(app: &tauri::AppHandle) {
             let _ = win.set_position(PhysicalPosition::new(x, y));
         }
     }
+}
+
+fn show_composer(app: &tauri::AppHandle) {
+    let Some(win) = app.get_webview_window("composer") else { return };
+    let _ = win.set_size(Size::Logical(LogicalSize::new(452.0, 112.0)));
+    place_composer_bottom_center(app, &win);
     let _ = win.show();
     let _ = win.set_focus();
     let _ = app.emit("scouterbird://composer-visibility", serde_json::json!({"visible": true}));
@@ -411,6 +416,15 @@ fn hide_composer(app: &tauri::AppHandle) {
 fn toggle_composer(app: &tauri::AppHandle) {
     let Some(win) = app.get_webview_window("composer") else { return };
     if win.is_visible().unwrap_or(false) { hide_composer(app); } else { show_composer(app); }
+}
+
+#[tauri::command]
+fn resize_composer(app: tauri::AppHandle, width: f64, height: f64) {
+    let Some(win) = app.get_webview_window("composer") else { return };
+    let width = width.clamp(360.0, 1200.0);
+    let height = height.clamp(88.0, 900.0);
+    let _ = win.set_size(Size::Logical(LogicalSize::new(width, height)));
+    place_composer_bottom_center(&app, &win);
 }
 
 #[tauri::command]
@@ -569,7 +583,7 @@ fn download_and_install_update(app: tauri::AppHandle, url: String, sha256: Strin
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_gemini_api_key, set_gemini_api_key, delete_gemini_api_key, get_provider_api_key, set_provider_api_key, delete_provider_api_key, configure_global_shortcut, request_browser_action, set_composer_visible, download_and_install_update])
+        .invoke_handler(tauri::generate_handler![get_gemini_api_key, set_gemini_api_key, delete_gemini_api_key, get_provider_api_key, set_provider_api_key, delete_provider_api_key, configure_global_shortcut, request_browser_action, set_composer_visible, resize_composer, download_and_install_update])
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, event| if event.state() == ShortcutState::Pressed { toggle_composer(app) }).build())
