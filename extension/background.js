@@ -128,7 +128,7 @@ async function executeDesktopCommand(command){
   }
   if(action==="capture_active_tab"||action==="capture_selected_tab"||action==="highlight_active_tab"||action==="highlight_selected_tab"){
     const shouldHighlight=action.startsWith("highlight_");
-    const context=await captureTab(tab,String(command.goal||"Page requested from ScouterBird desktop"),shouldHighlight);
+    const context=await captureTab(tab,String(command.goal||"Page requested from ScouterBird desktop"),shouldHighlight,Boolean(command.fullPageContext));
     if(context.skipped)return{error:context.permissionRequired?"Site permission is required before ScouterBird can read this page.":"This page cannot be captured.",permissionRequired:context.permissionRequired||null,tab:{id:tab.id,title:tab.title,url:tab.url}};
     if(shouldHighlight&&!context.passages?.length)return{error:"ScouterBird could not find matching passages on this page. Try a more specific request.",tab:{id:tab.id,title:tab.title,url:tab.url},highlighted:0};
     await chrome.storage.local.set({[CONTEXT_KEY]:{goal:String(command.goal||""),tabs:[context],source:"desktop-request",createdAt:new Date().toISOString()}});
@@ -357,7 +357,9 @@ async function captureTab(tab,goal,highlight=false,fullPageContext=false){
 async function scanTabs(tabIds,goal,notifyDesktop=true,fullPageContext=false){
   const allTabs=await chrome.tabs.query({}),requested=new Set((tabIds||[]).map(Number));
   const targets=allTabs.filter(tab=>requested.has(tab.id)&&readableTab(tab)).slice(0,40),captured=[],skipped=[];
-  const results=await Promise.all(targets.map(async tab=>{try{return await captureTab(tab,String(goal||""),false,fullPageContext);}catch(error){return{skipped:true,title:tab.title,url:tab.url,error:String(error)};}}));
+  const results=new Array(targets.length);let nextIndex=0;
+  const worker=async()=>{while(true){const index=nextIndex++;if(index>=targets.length)return;const tab=targets[index];try{results[index]=await captureTab(tab,String(goal||""),false,fullPageContext);}catch(error){results[index]={skipped:true,title:tab.title,url:tab.url,error:String(error)};}}};
+  await Promise.all(Array.from({length:Math.min(4,targets.length)},()=>worker()));
   for(const result of results){if(result.skipped)skipped.push(result);else captured.push(result);}
   const payload={goal:String(goal||""),tabs:captured,skipped,source:"scouterbird-browser-extension",createdAt:new Date().toISOString()};
   await chrome.storage.local.set({[CONTEXT_KEY]:payload});
