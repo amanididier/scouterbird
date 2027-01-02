@@ -170,6 +170,8 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     const last = history.at(-1)?.content ?? "";
     const wantsCurrentTabHighlights = /\b(highlight|highlights|highlighting|mark|colour|color|annotate|emphasize|emphasise)\b/i.test(last);
     const asksAboutPage = /\b(this|that|current|active|open)\s+(page|tab|website|article|document|conversation|chat|site|screen)\b|\b(on|in|from|about)\s+(this|that|the current|the active|the open)\s+(page|tab|website|article|document|conversation|chat|site|screen)\b|\b(summarize|summarise|explain|analyze|analyse|read|review|describe)\s+(this|that|the current|the active|the open)\b/i.test(last);
+    const asksExplicitActiveTab = /\b(current|active)\s+(browser\s+)?tab\b|\bthis tab\b/i.test(last);
+    const asksMultipleTabs = /\b(tabs|pages|websites|sites)\b/i.test(last) && /\b(compare|across|between|these|all|which|both|each|multiple)\b/i.test(last);
     const shouldCaptureBrowserTabs = isTauri() && Boolean(browserClientId) && browserTabs.length > 0;
     let liveBrowserContext = "";
     let activePageContext = "";
@@ -183,10 +185,17 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
         }).sort((a, b) => b.score - a.score);
         const selected = ranked.filter((item) => item.score > 0).slice(0, 5);
         const activeTab = ranked.find((item) => item.tab.active);
-        const chosen = (asksAboutPage || wantsCurrentTabHighlights) && activeTab
-          ? [activeTab, ...selected.filter((item) => item.tab.id !== activeTab.tab.id)].slice(0, 5)
-          : selected.length ? selected : activeTab ? [activeTab] : [];
+        const chosen = asksExplicitActiveTab && activeTab
+          ? [activeTab]
+          : asksMultipleTabs
+            ? (selected.length ? selected.slice(0, 5) : ranked.slice(0, 5))
+            : (asksAboutPage || wantsCurrentTabHighlights) && activeTab
+              ? [activeTab]
+              : selected.length ? selected : activeTab ? [activeTab] : [];
         if (chosen.length) {
+          if (asksExplicitActiveTab) toast.message("Identifying active tab: " + (activeTab?.tab.title || activeTab?.tab.url || "Current browser tab"));
+          else if (asksMultipleTabs) toast.message("Checking relevant tabs: " + chosen.map((item) => item.tab.title || item.tab.url || "Untitled tab").join(" · "));
+          else if (asksAboutPage || wantsCurrentTabHighlights) toast.message("Reading tab: " + (chosen[0]?.tab.title || chosen[0]?.tab.url || "Current browser tab"));
           const scanned = await invoke<{contexts?: {title?: string; url?: string; text?: string; active?: boolean; appearance?: "light" | "dark" | null}[]; capturedCount?: number; skippedCount?: number; skipped?: {title?: string; permissionRequired?: string; error?: string}[]; error?: string}>("request_browser_action", {
             action: "scan_tabs", clientId: browserClientId, tabIds: chosen.map((item) => item.tab.id), goal: last, fullPageContext: currentSettings.fullPageContext,
           });
