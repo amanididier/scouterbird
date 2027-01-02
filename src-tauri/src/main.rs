@@ -492,6 +492,7 @@ fn request_browser_action(
     tab_ids: Option<Vec<i64>>,
     client_id: Option<String>,
     goal: Option<String>,
+    full_page_context: Option<bool>,
 ) -> Result<serde_json::Value, String> {
     let allowed = ["list_tabs", "scan_tabs", "get_active_tab", "get_selected_tab", "capture_active_tab", "capture_selected_tab", "highlight_active_tab", "highlight_selected_tab"];
     if !allowed.contains(&action.as_str()) { return Err("Unsupported browser action.".into()); }
@@ -500,7 +501,7 @@ fn request_browser_action(
     if !needs_selected && tab_id.is_some() { return Err("An active-tab request must not include a tab ID.".into()); }
     let client_id = if action == "list_tabs" { client_id.filter(|value| !value.is_empty() && value.len() <= 100) } else { Some(client_id.filter(|value| !value.is_empty() && value.len() <= 100).ok_or("The desktop has not received a browser client ID yet. Check that the ScouterBird extension service worker is running and can reach the local HTTP bridge at 127.0.0.1:17381.")?) };
     let id = uuid::Uuid::new_v4().to_string();
-    state.enqueue(serde_json::json!({"id":id,"action":action,"tabId":tab_id,"tabIds":tab_ids,"goal":goal,"targetClientId":client_id,"createdAt":now_millis(),"attempts":0,"leaseUntil":0}))?;
+    state.enqueue(serde_json::json!({"id":id,"action":action,"tabId":tab_id,"tabIds":tab_ids,"goal":goal,"fullPageContext":full_page_context.unwrap_or(false),"targetClientId":client_id,"createdAt":now_millis(),"attempts":0,"leaseUntil":0}))?;
     state.wait_for_result(&id, Duration::from_secs(35))
 }
 
