@@ -496,7 +496,6 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
               <div className={cn("flex items-center gap-0.5", expanded ? "justify-between" : "contents")}>
                 <div className={cn("flex items-center gap-0.5", !expanded && "order-1")}>
                   <button aria-label="Add selected text from clipboard" className="icon-btn h-9 w-9" onClick={() => void pasteSelection()}><Plus className="h-[18px] w-[18px]" /></button>
-                  {!overlayWindow && isTauri() && }
                 </div>
                 <div className={cn("flex items-center gap-0.5", !expanded && "order-3")}>
                   <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
