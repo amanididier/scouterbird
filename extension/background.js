@@ -113,7 +113,7 @@ async function executeDesktopCommand(command){
   if(action==="scan_tabs"){
     const available=await chrome.tabs.query({});
     const tabIds=Array.isArray(command.tabIds)?command.tabIds:available.filter(readableTab).map(tab=>tab.id);
-    const result=await scanTabs(tabIds,String(command.goal||""),false);
+    const result=await scanTabs(tabIds,String(command.goal||""),false,Boolean(command.fullPageContext));
     return{capturedCount:result.captured.length,skippedCount:result.skipped.length,skipped:result.skipped.map(({title,url,error,permissionRequired})=>({title,url,error,permissionRequired})),contexts:result.captured.map(({title,url,text,active,tabId})=>({title,url,text,active,tabId})),queued:result.queued};
   }
   let tab=null;
@@ -343,7 +343,7 @@ chrome.action.onClicked.addListener(async(tab)=>{
   }
 });
 
-async function captureTab(tab,goal,highlight=false){
+async function captureTab(tab,goal,highlight=false,fullPageContext=false){
   if(!readableTab(tab))return{skipped:true,title:tab?.title||"Restricted browser page",url:tab?.url||""};
   const origin=new URL(tab.url).origin+"/*";
   const granted=await chrome.permissions.contains({origins:[origin]});
@@ -351,14 +351,14 @@ async function captureTab(tab,goal,highlight=false){
   await chrome.scripting.executeScript({target:{tabId:tab.id},files:["content.js"]});
   const response=await chrome.tabs.sendMessage(tab.id,{type:"SCOUTER_CAPTURE",goal,highlight});
   if(!response?.context)throw new Error(response?.error||"The page did not return readable content.");
-  return{...response.context,text:String(response.context.text||"").slice(0,MAX_PAGE_TEXT),active:Boolean(tab.active),tabId:tab.id};
+  return{...response.context,text:String(response.context.text||"").slice(0,fullPageContext?80000:MAX_PAGE_TEXT),active:Boolean(tab.active),tabId:tab.id};
 }
 
-async function scanTabs(tabIds,goal,notifyDesktop=true){
+async function scanTabs(tabIds,goal,notifyDesktop=true,fullPageContext=false){
   const allTabs=await chrome.tabs.query({}),requested=new Set((tabIds||[]).map(Number));
   const targets=allTabs.filter(tab=>requested.has(tab.id)&&readableTab(tab)).slice(0,40),captured=[],skipped=[];
-  for(const tab of targets){try{const result=await captureTab(tab,String(goal||""),false);if(result.skipped)skipped.push(result);else captured.push(result);}
-    catch(error){skipped.push({title:tab.title,url:tab.url,error:String(error)});}}
+  const results=await Promise.all(targets.map(async tab=>{try{return await captureTab(tab,String(goal||""),false,fullPageContext);}catch(error){return{skipped:true,title:tab.title,url:tab.url,error:String(error)};}}));
+  for(const result of results){if(result.skipped)skipped.push(result);else captured.push(result);}
   const payload={goal:String(goal||""),tabs:captured,skipped,source:"scouterbird-browser-extension",createdAt:new Date().toISOString()};
   await chrome.storage.local.set({[CONTEXT_KEY]:payload});
   if(captured.length&&notifyDesktop)await enqueue({kind:"context",data:payload});
