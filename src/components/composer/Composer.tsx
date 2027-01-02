@@ -68,7 +68,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
         : Math.min(900, Math.max(260, window.screen.availHeight * 0.55))
       : browserMenuOpen
         ? 300
-        : Math.min(420, Math.max(112, inputHeight + 72 + (ctx.length ? 48 : 0)));
+        : Math.min(460, Math.max(144, inputHeight + 104 + (ctx.length ? 48 : 0)));
     void invoke("resize_composer", { width, height });
   }, [overlayWindow, open, answerVisible, collapsed, surfaceWidth, expanded, browserMenuOpen, ctx.length, inputHeight]);
 
@@ -383,11 +383,26 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           className={cn("pointer-events-none z-50 flex flex-col justify-end gap-0", overlayWindow ? "absolute inset-0 items-center" : cn("fixed bottom-4 max-w-[calc(100vw-2rem)]", align))}
           style={overlayWindow ? { width: "100%", height: "100%" } : { width: surfaceWidth, maxWidth: "calc(100vw - 2rem)" }}
         >
-          <motion.div data-composer-surface="true" layout={!reduce} style={overlayWindow ? { width: "100%", height: "100%", maxWidth: surfaceWidth } : {}} className={cn("pointer-events-auto overflow-hidden rounded-[28px]", overlayWindow ? "scouterbird-overlay-glass h-full w-full rounded-[28px]" : "border border-border bg-card shadow-composer")}>
+          <motion.div data-composer-surface="true" layout={!reduce} style={overlayWindow ? { width: "100%", height: "100%", maxWidth: surfaceWidth } : {}} className={cn("pointer-events-auto flex min-h-0 flex-col overflow-hidden", overlayWindow ? "scouterbird-overlay-glass h-full w-full rounded-none" : "rounded-[28px] border border-border bg-card shadow-composer")}>
+          {overlayWindow && (
+            <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-5 text-white">
+              <span className="inline-flex min-w-0 items-center gap-2.5 text-sm font-medium">
+                <LogoMark className="h-5 w-5 shrink-0 text-white" />
+                <span className="truncate">{answerVisible ? (conv?.title ?? "ScouterBird") : "ScouterBird"}</span>
+              </span>
+              <span className="flex shrink-0 items-center gap-2">
+                <button aria-label="New conversation" className="icon-btn h-8 w-8 text-white/75 hover:bg-white/10 hover:text-white" onClick={() => { setAnswerVisible(false); newConversation(); }}><Plus className="h-4 w-4" /></button>
+                <button aria-label={answerVisible && !collapsed ? "Collapse response" : "Expand response"} className="icon-btn h-8 w-8 text-white/75 hover:bg-white/10 hover:text-white" onClick={() => answerVisible ? setCollapsed((value) => !value) : taRef.current?.focus()}>
+                  {answerVisible && !collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+                </button>
+                <button aria-label="Close composer" className="icon-btn h-8 w-8 text-white/75 hover:bg-white/10 hover:text-white" onClick={() => setComposerVisibility(false)}><X className="h-4 w-4" /></button>
+              </span>
+            </div>
+          )}
           <AnimatePresence initial={false}>
           {answerVisible && open && (
             <motion.section data-composer-answer="true" layout={!reduce} initial={reduce ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? {} : { opacity: 0, y: 12 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 30 }} className="flex flex-col gap-2 px-4 pb-3 pt-3">
-              <div className="flex items-center justify-between px-1 py-1 text-xs text-muted-foreground">
+              {!overlayWindow && <div className="flex items-center justify-between px-1 py-1 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-2"><LogoMark className="h-4 w-4 text-foreground" />{conv?.title ?? "New conversation"}</span>
                 <span className="flex items-center gap-1">
                   <button aria-label="New conversation" className="icon-btn" onClick={() => { setAnswerVisible(false); newConversation(); }}><Plus className="h-3.5 w-3.5" /></button>
@@ -396,9 +411,9 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
                   </button>
                   <button aria-label="Close composer" className="icon-btn" onClick={() => setComposerVisibility(false)}><X className="h-3.5 w-3.5" /></button>
                 </span>
-              </div>
+              </div>}
               {!collapsed && (
-                <div ref={scrollRef} className={cn(overlayWindow ? "max-h-[66vh]" : "max-h-[52vh]", "space-y-4 overflow-y-auto px-2 py-3")}>
+                <div ref={scrollRef} className={cn(overlayWindow ? "min-h-0 flex-1" : "max-h-[52vh]", "space-y-4 overflow-y-auto px-2 py-3")}>
                   {answerMessages.map((m, i) => (
                     <div key={m.id} className={m.role === "user" ? "flex justify-end" : ""}>
                       {m.role === "user" ? (
@@ -428,7 +443,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           )}
           </AnimatePresence>
 
-          <motion.div data-composer-panel="true" layout={!reduce} className={cn("rounded-b-[28px]", answerVisible && "border-t border-foreground/10", !answerVisible && "rounded-[28px]")}>
+          <motion.div data-composer-panel="true" layout={!reduce} className={cn("shrink-0", overlayWindow ? "rounded-none border-t border-white/10 bg-[#0b0b0b]" : "rounded-b-[28px]", answerVisible && !overlayWindow && "border-t border-foreground/10", !answerVisible && !overlayWindow && "rounded-[28px]")}>
 
             {browserMenuOpen && isTauri() && (
               <div className="mx-3 mt-3 space-y-2 rounded-xl border border-border bg-background p-3 shadow-lg">
@@ -481,7 +496,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
               <div className={cn("flex items-center gap-0.5", expanded ? "justify-between" : "contents")}>
                 <div className={cn("flex items-center gap-0.5", !expanded && "order-1")}>
                   <button aria-label="Add selected text from clipboard" className="icon-btn h-9 w-9" onClick={() => void pasteSelection()}><Plus className="h-[18px] w-[18px]" /></button>
-                  {isTauri() && <button aria-label="Browser context" aria-expanded={browserMenuOpen} className={cn("icon-btn h-9 w-9", browserMenuOpen && "bg-secondary")} onClick={() => setBrowserMenuOpen((value) => !value)}><Globe className="h-[18px] w-[18px]" /></button>}
+                  {!overlayWindow && isTauri() && <button aria-label="Browser context" aria-expanded={browserMenuOpen} className={cn("icon-btn h-9 w-9", browserMenuOpen && "bg-secondary")} onClick={() => setBrowserMenuOpen((value) => !value)}><Globe className="h-[18px] w-[18px]" /></button>}
                 </div>
                 <div className={cn("flex items-center gap-0.5", !expanded && "order-3")}>
                   <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
