@@ -403,7 +403,7 @@ fn place_composer_bottom_center(app: &tauri::AppHandle, win: &tauri::WebviewWind
 
 fn show_composer(app: &tauri::AppHandle) {
     let Some(win) = app.get_webview_window("composer") else { return };
-    let _ = win.set_size(Size::Logical(LogicalSize::new(452.0, 112.0)));
+    let _ = win.set_size(Size::Logical(LogicalSize::new(452.0, 144.0)));
     place_composer_bottom_center(app, &win);
     let _ = win.show();
     let _ = win.set_focus();
@@ -422,7 +422,7 @@ fn toggle_composer(app: &tauri::AppHandle) {
 fn resize_composer(app: tauri::AppHandle, width: f64, height: f64) {
     let Some(win) = app.get_webview_window("composer") else { return };
     let width = width.clamp(360.0, 1200.0);
-    let height = height.clamp(88.0, 900.0);
+    let height = height.clamp(144.0, 900.0);
     let _ = win.set_size(Size::Logical(LogicalSize::new(width, height)));
     place_composer_bottom_center(&app, &win);
 }
