@@ -119,8 +119,6 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     }
     void listen<BrowserContextPayload>("scouterbird://browser-context", (event) => {
       const tabs = event.payload.tabs ?? [];
-      const activeTab = tabs.find((tab) => tab.active);
-      if (activeTab?.appearance) setPageTone(activeTab.appearance);
       if (!tabs.length) return;
       let remaining = 52000;
       const perTab = Math.max(500, Math.floor(52000 / tabs.length));
