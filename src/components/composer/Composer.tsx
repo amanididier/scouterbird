@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUp, ChevronDown, ChevronUp, ClipboardPaste, Copy, FileText, Globe, Paperclip, Plus, RotateCcw, Square, TextCursorInput, X } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronUp, ClipboardPaste, Copy, FileText, Globe, Plus, RotateCcw, Square, TextCursorInput, X } from "lucide-react";
 import { toast } from "sonner";
 import { listen } from "@tauri-apps/api/event";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -383,7 +383,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           className={cn("pointer-events-none z-50 flex flex-col justify-end gap-0", overlayWindow ? "absolute inset-0 items-center" : cn("fixed bottom-4 max-w-[calc(100vw-2rem)]", align))}
           style={overlayWindow ? { width: "100%", height: "100%" } : { width: surfaceWidth, maxWidth: "calc(100vw - 2rem)" }}
         >
-          <motion.div data-composer-surface="true" layout={!reduce} style={overlayWindow ? { width: "100%", height: "100%", maxWidth: surfaceWidth } : {}} className={cn("pointer-events-auto flex min-h-0 flex-col overflow-hidden", overlayWindow ? "scouterbird-overlay-glass h-full w-full rounded-none" : "rounded-[28px] border border-border bg-card shadow-composer")}>
+          <motion.div data-composer-surface="true" layout={!reduce} style={overlayWindow ? { width: "100%", height: "100%" } : {}} className={cn("pointer-events-auto flex min-h-0 flex-col overflow-hidden", overlayWindow ? "scouterbird-overlay-glass h-full w-full rounded-none" : "rounded-[28px] border border-border bg-card shadow-composer")}>
           {overlayWindow && (
             <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-5 text-white">
               <span className="inline-flex min-w-0 items-center gap-2.5 text-sm font-medium">
@@ -401,7 +401,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           )}
           <AnimatePresence initial={false}>
           {answerVisible && open && (
-            <motion.section data-composer-answer="true" layout={!reduce} initial={reduce ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? {} : { opacity: 0, y: 12 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 30 }} className="flex flex-col gap-2 px-4 pb-3 pt-3">
+            <motion.section data-composer-answer="true" layout={!reduce} initial={reduce ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? {} : { opacity: 0, y: 12 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 30 }} className={cn("flex flex-col gap-2 px-4 pb-3 pt-3", overlayWindow && "min-h-0 flex-1 overflow-hidden")}>
               {!overlayWindow && <div className="flex items-center justify-between px-1 py-1 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-2"><LogoMark className="h-4 w-4 text-foreground" />{conv?.title ?? "New conversation"}</span>
                 <span className="flex items-center gap-1">
@@ -496,11 +496,11 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
               <div className={cn("flex items-center gap-0.5", expanded ? "justify-between" : "contents")}>
                 <div className={cn("flex items-center gap-0.5", !expanded && "order-1")}>
                   <button aria-label="Add selected text from clipboard" className="icon-btn h-9 w-9" onClick={() => void pasteSelection()}><Plus className="h-[18px] w-[18px]" /></button>
-                  {!overlayWindow && isTauri() && <button aria-label="Browser context" aria-expanded={browserMenuOpen} className={cn("icon-btn h-9 w-9", browserMenuOpen && "bg-secondary")} onClick={() => setBrowserMenuOpen((value) => !value)}><Globe className="h-[18px] w-[18px]" /></button>}
+                  {!overlayWindow && isTauri() && }
                 </div>
                 <div className={cn("flex items-center gap-0.5", !expanded && "order-3")}>
                   <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
-                  <button aria-label="Attach file" className="icon-btn h-9 w-9" onClick={() => fileRef.current?.click()}><Paperclip className="h-[18px] w-[18px]" /></button>
+                  <button aria-label="Add file" title="Add file" className="icon-btn h-9 w-9" onClick={() => fileRef.current?.click()}><Plus className="h-[18px] w-[18px]" /></button>
                   {streaming ? (
                     <button aria-label="Stop" className="send-btn" onClick={() => abortRef.current?.abort()}><Square className="h-3.5 w-3.5 fill-current" /></button>
                   ) : (
