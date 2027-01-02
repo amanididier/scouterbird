@@ -225,3 +225,32 @@ body:has([data-composer-overlay="true"]) {
 @media (prefers-reduced-motion: reduce) {
   .scouterbird-overlay-glass { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
+
+
+/* Optional native-style glass for the transparent floating composer window.
+   The solid surface remains the default; glass is independently enabled. */
+.scouterbird-overlay-glass {
+  color: var(--foreground);
+  background: var(--background);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.scouterbird-overlay-glass.glass-enabled {
+  background: oklch(0.99 0.012 250 / 0.78);
+  border: 1px solid oklch(1 0 0 / 0.58);
+  box-shadow: 0 18px 60px oklch(0.18 0.02 255 / 0.18), inset 0 1px 0 oklch(1 0 0 / 0.68);
+  backdrop-filter: blur(28px) saturate(1.55);
+  -webkit-backdrop-filter: blur(28px) saturate(1.55);
+}
+.dark .scouterbird-overlay-glass.glass-enabled {
+  color: oklch(0.97 0 0);
+  background: oklch(0.16 0.012 255 / 0.78);
+  border-color: oklch(1 0 0 / 0.13);
+  box-shadow: 0 18px 60px oklch(0 0 0 / 0.38), inset 0 1px 0 oklch(1 0 0 / 0.12);
+}
+@media (prefers-reduced-motion: reduce) {
+  .scouterbird-overlay-glass.glass-enabled { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
