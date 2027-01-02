@@ -68,11 +68,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
         : Math.min(900, Math.max(260, window.screen.availHeight * 0.55))
       : browserMenuOpen
         ? 300
-        : ctx.length > 0
-          ? 160
-          : expanded
-            ? Math.min(360, Math.max(112, inputHeight + 72 + (ctx.length ? 48 : 0)))
-            : 112;
+        : Math.min(420, Math.max(112, inputHeight + 72 + (ctx.length ? 48 : 0)));
     void invoke("resize_composer", { width, height });
   }, [overlayWindow, open, answerVisible, collapsed, surfaceWidth, expanded, browserMenuOpen, ctx.length, inputHeight]);
 
