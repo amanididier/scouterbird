@@ -12,14 +12,14 @@ export type Settings = {
   onboarded: boolean; provider: ProviderId; model: string; customEndpoint?: string; streaming: boolean;
   theme: "light" | "dark" | "system"; composerWidth: number;
   position: "bottom-center" | "bottom-left" | "bottom-right"; reducedMotion: boolean;
-  appAwareness: boolean; selectedText: boolean; screenCapture: boolean; reviewContext: boolean;
+  appAwareness: boolean; selectedText: boolean; screenCapture: boolean; reviewContext: boolean; fullPageContext: boolean;
   launchAtStartup: boolean; shortcutsPaused: boolean; shortcuts: Record<ShortcutAction, string>;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
   onboarded: true, provider: "gemini", model: "gemini-3.8-flash", streaming: true,
   theme: "system", composerWidth: 620, position: "bottom-center", reducedMotion: false,
-  appAwareness: false, selectedText: true, screenCapture: false, reviewContext: true,
+  appAwareness: false, selectedText: true, screenCapture: false, reviewContext: true, fullPageContext: false,
   launchAtStartup: false, shortcutsPaused: false,
   shortcuts: { open: "Ctrl+Space", close: "Escape", newConversation: "Ctrl+Shift+N", focusInput: "Ctrl+L", copyLatest: "Ctrl+Shift+C" },
 };
