@@ -293,7 +293,8 @@ function AppearanceTab() {
   const s = useStore((x) => x.settings);
   return (
     <div>
-      <Row title="Theme"><Seg value={s.theme} options={[["light", "Light"], ["dark", "Dark"], ["system", "System"]]} onChange={(theme) => updateSettings({ theme })} /></Row>
+      <Row title="Theme" sub="Applies to the desktop workspace and summoned composer."><Seg value={s.theme} options={[["light", "Light"], ["dark", "Dark"], ["system", "System"]]} onChange={(theme) => updateSettings({ theme })} /></Row>
+      <Toggle k="glassMode" title="Glass mode" sub="Adds refined, theme-aware translucency and blur to the floating composer. Works independently with Light, Dark or System theme." />
       <Row title="Composer width" sub={`${s.composerWidth}px`}>
         <input type="range" min={480} max={760} step={10} value={s.composerWidth} aria-label="Composer width" className="accent-[var(--link)]" onChange={(e) => updateSettings({ composerWidth: Number(e.target.value) })} />
       </Row>
