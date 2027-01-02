@@ -37,7 +37,6 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   const [browserMenuOpen, setBrowserMenuOpen] = useState(false);
   const [browserTabs, setBrowserTabs] = useState<BrowserTabItem[]>([]);
   const [browserClientId, setBrowserClientId] = useState<string | null>(null);
-  const [pageTone, setPageTone] = useState<"light" | "dark" | null>(null);
   const [live, setLive] = useState<Message | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -144,16 +143,9 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
       setBrowserTabs(tabs);
       setBrowserClientId(event.payload.clientId ?? null);
       const activeTab = tabs.find((tab) => tab.active);
-      if (overlayWindow) setPageTone(activeTab?.appearance ?? null);
     }).then((stop) => { if (cancelled) stop(); else unlistenTabs = stop; });
     return () => { cancelled = true; unlisten?.(); unlistenTabs?.(); unlistenVisibility?.(); };
   }, []);
-
-  useEffect(() => {
-    if (!overlayWindow) return;
-    // Reverse the host page tone: light pages get dark glass and dark pages get light glass.
-    document.documentElement.classList.toggle("dark", pageTone !== "dark");
-  }, [overlayWindow, pageTone]);
 
   useEffect(() => { if (open) requestAnimationFrame(() => taRef.current?.focus()); }, [open]);
   useEffect(() => {
@@ -202,7 +194,6 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           const pages = scanned.contexts ?? [];
           if (pages.length) {
             const activePage = pages.find((page) => page.active);
-            if (activePage?.appearance) setPageTone(activePage.appearance);
             if (activePage) activePageContext = "[ACTIVE PAGE FOR HIGHLIGHTING]\nTitle: " + (activePage.title || "Untitled page") + "\nURL: " + (activePage.url || "") + "\nPAGE CONTENT:\n" + (activePage.text || "");
             liveBrowserContext = pages.map((page, index) =>
               "[BROWSER SOURCE " + (index + 1) + "]\nTitle: " + (page.title || "Untitled page") +
@@ -383,15 +374,15 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           className={cn("pointer-events-none z-50 flex flex-col justify-end gap-0", overlayWindow ? "absolute inset-0 items-center" : cn("fixed bottom-4 max-w-[calc(100vw-2rem)]", align))}
           style={overlayWindow ? { width: "100%", height: "100%" } : { width: surfaceWidth, maxWidth: "calc(100vw - 2rem)" }}
         >
-          <motion.div data-composer-surface="true" layout={!reduce} style={overlayWindow ? { width: "100%", height: "100%" } : {}} className={cn("pointer-events-auto flex min-h-0 flex-col overflow-hidden", overlayWindow ? "scouterbird-overlay-glass h-full w-full rounded-none" : "rounded-[28px] border border-border bg-card shadow-composer")}>
+          <motion.div data-composer-surface="true" layout={!reduce} style={overlayWindow ? { width: "100%", height: "100%" } : {}} className={cn("pointer-events-auto flex min-h-0 flex-col overflow-hidden", overlayWindow ? cn("scouterbird-overlay-glass h-full w-full rounded-none", settings.glassMode && "glass-enabled") : "rounded-[28px] border border-border bg-card shadow-composer")}>
           {overlayWindow && (
-            <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-5 text-white">
+            <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-5 text-foreground">
               <span className="inline-flex min-w-0 items-center gap-2.5 text-sm font-medium">
-                <LogoMark className="h-5 w-5 shrink-0 text-white" />
+                <LogoMark className="h-5 w-5 shrink-0 text-foreground" />
                 <span className="truncate">{answerVisible ? (conv?.title ?? "ScouterBird") : "ScouterBird"}</span>
               </span>
               <span className="flex shrink-0 items-center gap-2">
-                <button aria-label="New conversation" className="icon-btn h-8 w-8 text-white/75 hover:bg-white/10 hover:text-white" onClick={() => { setAnswerVisible(false); newConversation(); }}><Plus className="h-4 w-4" /></button>
+                <button aria-label="New conversation" className="icon-btn h-8 w-8 text-muted-foreground hover:bg-secondary hover:text-foreground" onClick={() => { setAnswerVisible(false); newConversation(); }}><Plus className="h-4 w-4" /></button>
                 <button aria-label={answerVisible && !collapsed ? "Collapse response" : "Expand response"} className="icon-btn h-8 w-8 text-white/75 hover:bg-white/10 hover:text-white" onClick={() => answerVisible ? setCollapsed((value) => !value) : taRef.current?.focus()}>
                   {answerVisible && !collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
                 </button>
