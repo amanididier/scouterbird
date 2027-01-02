@@ -307,6 +307,7 @@ function ContextTab() {
   return (
     <div>
       <Toggle k="selectedText" title="Selected-text capture" sub="Lets the + button add text you copied. Always shown before sending." />
+      <Toggle k="fullPageContext" title="Share full browser page content" sub="When you capture a chosen tab, include its full readable page text instead of the shorter default. The page is only shared when you capture it or ask ScouterBird to read it." />
       <div className="my-4 rounded-xl border border-border p-4">
         <div className="text-sm font-medium">Browser awareness</div>
         <p className="mt-1 text-xs leading-5 text-muted-foreground">Open tab titles and URLs are synced by the browser companion. Page contents are only read after you explicitly scan tabs. Continuous screen capture and active-app content reading are not enabled in this release.</p>
