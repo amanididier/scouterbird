@@ -79,8 +79,7 @@ function RootComponent() {
 function ThemeSync({ overlay = false }: { overlay?: boolean }) {
   const theme = useStore((s) => s.settings.theme);
   useEffect(() => {
-    if (overlay) return;
-    if (isTauri()) {
+    if (!overlay && isTauri()) {
       const settings = getState().settings;
       void invoke("configure_global_shortcut", {
         shortcut: settings.shortcuts.open,
