@@ -58,6 +58,23 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   const expanded = text.includes("\n") || text.length > 60;
   const surfaceWidth = answerVisible || expanded ? settings.composerWidth : Math.min(settings.composerWidth, 420);
 
+  useEffect(() => {
+    if (!overlayWindow || !open) return;
+    const width = Math.min(1200, Math.max(360, surfaceWidth + 24));
+    const height = answerVisible
+      ? collapsed
+        ? 200
+        : Math.min(900, Math.max(260, window.screen.availHeight * 0.55))
+      : browserMenuOpen
+        ? 300
+        : ctx.length > 0
+          ? 160
+          : expanded
+            ? 160
+            : 112;
+    void invoke("resize_composer", { width, height });
+  }, [overlayWindow, open, answerVisible, collapsed, surfaceWidth, expanded, browserMenuOpen, ctx.length]);
+
   // Global keyboard handling (in the desktop app the open shortcut is registered system-wide by Tauri).
   useEffect(() => {
     if (!overlayWindow) return;
@@ -364,10 +381,10 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           role="region"
           aria-label="ScouterBird composer"
           data-composer-overlay={overlayWindow ? "true" : undefined}
-          className={cn("pointer-events-none fixed bottom-4 z-50 flex max-w-[calc(100vw-2rem)] flex-col justify-end gap-0", align)}
-          style={{ width: surfaceWidth, maxWidth: "calc(100vw - 2rem)" }}
+          className={cn("pointer-events-none z-50 flex flex-col justify-end gap-0", overlayWindow ? "absolute inset-0 items-center p-3" : cn("fixed bottom-4 max-w-[calc(100vw-2rem)]", align))}
+          style={overlayWindow ? { width: "100%", height: "100%" } : { width: surfaceWidth, maxWidth: "calc(100vw - 2rem)" }}
         >
-          <motion.div data-composer-surface="true" layout={!reduce} className={cn("pointer-events-auto overflow-hidden rounded-[28px]", overlayWindow ? "scouterbird-overlay-glass" : "border border-border bg-card shadow-composer")}>
+          <motion.div data-composer-surface="true" layout={!reduce} style={overlayWindow ? { width: "100%", maxWidth: surfaceWidth } : undefined} className={cn("pointer-events-auto overflow-hidden rounded-[28px]", overlayWindow ? "scouterbird-overlay-glass" : "border border-border bg-card shadow-composer")}>
           <AnimatePresence initial={false}>
           {answerVisible && open && (
             <motion.section data-composer-answer="true" layout={!reduce} initial={reduce ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? {} : { opacity: 0, y: 12 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 30 }} className="flex flex-col gap-2 px-4 pb-3 pt-3">
