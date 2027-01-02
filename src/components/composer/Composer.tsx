@@ -29,6 +29,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
   const reduce = settings.reducedMotion || !!sysReduce;
 
   const [text, setText] = useState("");
+  const [inputHeight, setInputHeight] = useState(40);
   const [ctx, setCtx] = useState<Ctx[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [answerVisible, setAnswerVisible] = useState(false);
@@ -60,7 +61,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
 
   useEffect(() => {
     if (!overlayWindow || !open) return;
-    const width = Math.min(1200, Math.max(360, surfaceWidth + 24));
+    const width = Math.min(1200, Math.max(360, surfaceWidth));
     const height = answerVisible
       ? collapsed
         ? 200
@@ -70,10 +71,10 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
         : ctx.length > 0
           ? 160
           : expanded
-            ? 160
+            ? Math.min(360, Math.max(112, inputHeight + 72 + (ctx.length ? 48 : 0)))
             : 112;
     void invoke("resize_composer", { width, height });
-  }, [overlayWindow, open, answerVisible, collapsed, surfaceWidth, expanded, browserMenuOpen, ctx.length]);
+  }, [overlayWindow, open, answerVisible, collapsed, surfaceWidth, expanded, browserMenuOpen, ctx.length, inputHeight]);
 
   // Global keyboard handling (in the desktop app the open shortcut is registered system-wide by Tauri).
   useEffect(() => {
@@ -163,7 +164,9 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     const ta = taRef.current;
     if (!ta) return;
     ta.style.height = "auto";
-    ta.style.height = `${Math.min(ta.scrollHeight, 200)}px`;
+    const nextHeight = Math.min(260, ta.scrollHeight);
+    ta.style.height = `${nextHeight}px`;
+    setInputHeight(nextHeight);
   }, [text, open]);
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight }); }, [live?.content, conv?.messages.length]);
 
@@ -197,7 +200,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           : selected.length ? selected : activeTab ? [activeTab] : [];
         if (chosen.length) {
           const scanned = await invoke<{contexts?: {title?: string; url?: string; text?: string; active?: boolean; appearance?: "light" | "dark" | null}[]; capturedCount?: number; skippedCount?: number; skipped?: {title?: string; permissionRequired?: string; error?: string}[]; error?: string}>("request_browser_action", {
-            action: "scan_tabs", clientId: browserClientId, tabIds: chosen.map((item) => item.tab.id), goal: last,
+            action: "scan_tabs", clientId: browserClientId, tabIds: chosen.map((item) => item.tab.id), goal: last, fullPageContext: currentSettings.fullPageContext,
           });
           if (scanned.error) throw new Error(scanned.error);
           const pages = scanned.contexts ?? [];
@@ -330,7 +333,7 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
     if (!browserClientId && action !== "list_tabs") { toast.error("No browser client has been identified yet. Run Test connection to discover the extension."); return; }
     setBrowserMenuOpen(false);
     try {
-      const result = await invoke<{ tabs?: BrowserTabItem[]; clientId?: string; tab?: BrowserTabItem; context?: { title?: string; url?: string; text?: string }; contexts?: Array<{ title?: string; url?: string; text?: string; active?: boolean }>; capturedCount?: number; skippedCount?: number; skipped?: Array<{ title?: string; url?: string; error?: string; permissionRequired?: string }>; error?: string; permissionRequired?: string }>("request_browser_action", { action, tabId, tabIds: null, clientId: browserClientId, goal });
+      const result = await invoke<{ tabs?: BrowserTabItem[]; clientId?: string; tab?: BrowserTabItem; context?: { title?: string; url?: string; text?: string }; contexts?: Array<{ title?: string; url?: string; text?: string; active?: boolean }>; capturedCount?: number; skippedCount?: number; skipped?: Array<{ title?: string; url?: string; error?: string; permissionRequired?: string }>; error?: string; permissionRequired?: string }>("request_browser_action", { action, tabId, tabIds: null, clientId: browserClientId, goal, fullPageContext: getState().settings.fullPageContext });
       if (result.error) {
         if (result.permissionRequired) toast.error("Allow ScouterBird to access this site in your browser extension settings, then try again.");
         else toast.error(result.error);
@@ -381,10 +384,10 @@ export function Composer({ forceOpen = false }: { forceOpen?: boolean } = {}) {
           role="region"
           aria-label="ScouterBird composer"
           data-composer-overlay={overlayWindow ? "true" : undefined}
-          className={cn("pointer-events-none z-50 flex flex-col justify-end gap-0", overlayWindow ? "absolute inset-0 items-center p-3" : cn("fixed bottom-4 max-w-[calc(100vw-2rem)]", align))}
+          className={cn("pointer-events-none z-50 flex flex-col justify-end gap-0", overlayWindow ? "absolute inset-0 items-center" : cn("fixed bottom-4 max-w-[calc(100vw-2rem)]", align))}
           style={overlayWindow ? { width: "100%", height: "100%" } : { width: surfaceWidth, maxWidth: "calc(100vw - 2rem)" }}
         >
-          <motion.div data-composer-surface="true" layout={!reduce} style={overlayWindow ? { width: "100%", maxWidth: surfaceWidth } : {}} className={cn("pointer-events-auto overflow-hidden rounded-[28px]", overlayWindow ? "scouterbird-overlay-glass" : "border border-border bg-card shadow-composer")}>
+          <motion.div data-composer-surface="true" layout={!reduce} style={overlayWindow ? { width: "100%", height: "100%", maxWidth: surfaceWidth } : {}} className={cn("pointer-events-auto overflow-hidden rounded-[28px]", overlayWindow ? "scouterbird-overlay-glass h-full w-full rounded-[28px]" : "border border-border bg-card shadow-composer")}>
           <AnimatePresence initial={false}>
           {answerVisible && open && (
             <motion.section data-composer-answer="true" layout={!reduce} initial={reduce ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? {} : { opacity: 0, y: 12 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 30 }} className="flex flex-col gap-2 px-4 pb-3 pt-3">
